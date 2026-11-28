@@ -12,6 +12,10 @@ import { createHash, randomUUID } from "crypto";
 import {
   EXPECTED_BASE_URL,
   EXPECTED_GIT_SHA,
+  ORDER_POST_BATCH_GAP_MS,
+  ORDER_POST_BUDGET_PER_BATCH,
+  ORDER_RACE_PARALLEL,
+  ORDER_RACE_RETRY_RESERVE,
   TURNSTILE_DUMMY_TOKEN,
   assertBaseUrl,
   assertLivePinReady,
@@ -21,6 +25,7 @@ import {
   buildOrderBody,
   countOrdersByIdempotencyKey,
   createDraft,
+  createOrderPostBudget,
   createSupabaseVerifier,
   expectFail,
   fail,
@@ -33,6 +38,34 @@ import {
   waitForOrderRef,
   warnLimitation,
 } from "./lib/preview-e2e-shared.mjs";
+
+/** Opt-in resume: skip recreating M1–M9 (report SKIPPED, not PASS). */
+const RESUME_START_M10 = "M10";
+const PRICING_IDS_BEFORE_M10 = [
+  "M1",
+  "M2",
+  "M3a",
+  "M3b",
+  "M4",
+  "M5",
+  "M6",
+  "M7",
+  "M8",
+  "M9",
+];
+
+function parseMassageStartFrom(raw) {
+  const value = (raw ?? "").trim();
+  if (!value) return { mode: "full", startFrom: null };
+  if (value === RESUME_START_M10) return { mode: "resume", startFrom: RESUME_START_M10 };
+  fail(
+    `Unsupported PREVIEW_E2E_MASSAGE_START_FROM=${safeSummary(value)} (allowed: empty or M10)`,
+  );
+}
+
+function skipped(id, reason) {
+  console.log(`SKIPPED ${id} — ${reason}`);
+}
 
 /** Mirrors lib/massage-wellness-catalog.ts — keep in sync offline. */
 const MASSAGE_V1_QUOTE_REVISION = "2026-11-25-mw-v1";
@@ -246,7 +279,20 @@ function assertMassageSnapshot(row, expected) {
   );
 }
 
-async function placeSuccessfulOrder(baseOrigin, supabase, fields, expected) {
+function createGatedPoster(budget) {
+  return async function gatedPostOrder(baseOrigin, body) {
+    await budget.acquire(1);
+    return postOrder(baseOrigin, body);
+  };
+}
+
+async function placeSuccessfulOrder(
+  baseOrigin,
+  supabase,
+  fields,
+  expected,
+  gatedPostOrder,
+) {
   const idempotencyKey = randomUUID();
   const draft = await createDraft(baseOrigin);
   const body = buildOrderBody(fields, {
@@ -254,7 +300,7 @@ async function placeSuccessfulOrder(baseOrigin, supabase, fields, expected) {
     draftToken: draft.draftToken,
     turnstileToken: TURNSTILE_DUMMY_TOKEN,
   });
-  const res = await postOrder(baseOrigin, body);
+  const res = await gatedPostOrder(baseOrigin, body);
   if (res.status !== 200 || !res.data?.ok) {
     fail(
       `Order failed HTTP ${res.status} err=${safeSummary(res.data?.error)} tariff=${expected.tariffId}`,
@@ -273,14 +319,14 @@ async function placeSuccessfulOrder(baseOrigin, supabase, fields, expected) {
   return { idempotencyKey, orderRef: res.data.orderRef, row, fields, expected };
 }
 
-async function expectOrderRejected(baseOrigin, fields, label) {
+async function expectOrderRejected(baseOrigin, fields, label, gatedPostOrder) {
   const draft = await createDraft(baseOrigin);
   const body = buildOrderBody(fields, {
     idempotencyKey: randomUUID(),
     draftToken: draft.draftToken,
     turnstileToken: TURNSTILE_DUMMY_TOKEN,
   });
-  const res = await postOrder(baseOrigin, body);
+  const res = await gatedPostOrder(baseOrigin, body);
   if (res.status === 200 && res.data?.ok) {
     fail(`${label}: expected rejection, got HTTP 200 orderRef`);
   }
@@ -291,7 +337,7 @@ async function expectOrderRejected(baseOrigin, fields, label) {
   return res;
 }
 
-function runSelfCheck() {
+async function runSelfCheck() {
   runSharedSelfCheck();
 
   const matrix = [
@@ -345,19 +391,79 @@ function runSelfCheck() {
   expectFail("unknown tariff fixture", () => {
     expectQuote("no-such-tariff", []);
   });
+
+  // --- resume / rate-limit budget ---
+  if (parseMassageStartFrom("").mode !== "full") fail("default start mode must be full");
+  if (parseMassageStartFrom("M10").mode !== "resume") fail("M10 must enable resume");
+  expectFail("bad START_FROM", () => {
+    parseMassageStartFrom("M4");
+  });
+  ok("PREVIEW_E2E_MASSAGE_START_FROM parse OK (empty|M10)");
+
+  if (ORDER_POST_BUDGET_PER_BATCH !== 8) fail("ORDER_POST_BUDGET_PER_BATCH must be 8");
+  if (ORDER_POST_BATCH_GAP_MS !== 610_000) fail("ORDER_POST_BATCH_GAP_MS must be 610000");
+  if (ORDER_RACE_PARALLEL + ORDER_RACE_RETRY_RESERVE > ORDER_POST_BUDGET_PER_BATCH) {
+    fail("race parallel+reserve must fit in one batch");
+  }
+  {
+    const sleeps = [];
+    const budget = createOrderPostBudget({
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    for (let i = 0; i < ORDER_POST_BUDGET_PER_BATCH; i += 1) {
+      await budget.acquire(1);
+    }
+    if (budget.used !== ORDER_POST_BUDGET_PER_BATCH) fail("budget used after fill");
+    if (sleeps.length !== 0) fail("budget must not sleep within first batch");
+    await budget.acquire(1);
+    if (sleeps.length !== 1 || sleeps[0] !== ORDER_POST_BATCH_GAP_MS) {
+      fail("9th order POST must wait ORDER_POST_BATCH_GAP_MS");
+    }
+    if (budget.used !== 1 || budget.gapCalls !== 1) {
+      fail("budget must reset to 1 after gap");
+    }
+
+    const raceBudget = createOrderPostBudget({
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    await raceBudget.acquire(5);
+    const need = ORDER_RACE_PARALLEL + ORDER_RACE_RETRY_RESERVE;
+    const gapsBefore = raceBudget.gapCalls;
+    await raceBudget.ensureCapacity(need);
+    if (raceBudget.gapCalls !== gapsBefore + 1) {
+      fail("concurrent race must open a fresh batch when reserve does not fit");
+    }
+    if (raceBudget.used !== 0) fail("ensureCapacity gap must reset used to 0");
+    await raceBudget.acquire(ORDER_RACE_PARALLEL);
+    if (raceBudget.remaining < ORDER_RACE_RETRY_RESERVE) {
+      fail("after race parallel acquire, retry reserve must remain");
+    }
+  }
+  ok("Order POST budget + concurrent race reserve self-check OK");
+
+  info(
+    `Resume from M10 requires ≥${ORDER_POST_BATCH_GAP_MS / 1000}s silence (zero order POST) before live run — Redis TTL refreshes on each request`,
+  );
   ok("Massage self-check passed");
   process.exit(0);
 }
 
 async function main() {
   if (SELF_CHECK) {
-    runSelfCheck();
+    await runSelfCheck();
     return;
   }
 
   if (process.env.ALLOW_PREVIEW_E2E_MASSAGE_IDEMPOTENCY !== "1") {
     fail("Set ALLOW_PREVIEW_E2E_MASSAGE_IDEMPOTENCY=1 to run live Massage Preview E2E");
   }
+
+  const start = parseMassageStartFrom(process.env.PREVIEW_E2E_MASSAGE_START_FROM);
+  const resumeM10 = start.mode === "resume";
 
   assertLivePinReady();
 
@@ -370,11 +476,22 @@ async function main() {
   info(
     "Requires Preview flags: MASSAGE_V1_ORDERS_ENABLED, MASSAGE_V1_EQUIPMENT_BOOKABLE, MASSAGE_V1_PREMIUM_WELLNESS_BOOKABLE (+ NEXT_PUBLIC_* pairs for UI)",
   );
+  info(
+    `Order POST budget: ≤${ORDER_POST_BUDGET_PER_BATCH}/batch; gap ${ORDER_POST_BATCH_GAP_MS / 1000}s; HTTP 429 stops immediately (no auto-retry)`,
+  );
+  if (resumeM10) {
+    info(
+      `Resume START_FROM=M10 — M1–M9 will be SKIPPED (not re-created). Operator must already have ≥${ORDER_POST_BATCH_GAP_MS / 1000}s silence since last order/429`,
+    );
+  }
+
   const { deployment } = await assertRemoteDeploymentSha(baseOrigin, expectedSha);
   assertTelegramIsolationFromMetadata(deployment);
   await assertPreviewPings(baseOrigin);
 
   const supabase = createSupabaseVerifier();
+  const budget = createOrderPostBudget();
+  const gatedPostOrder = createGatedPoster(budget);
 
   // ----- Pricing matrix M1–M10 + Sports+all4 -----
   const pricingCases = [
@@ -401,6 +518,10 @@ async function main() {
   ];
 
   for (const c of pricingCases) {
+    if (resumeM10 && PRICING_IDS_BEFORE_M10.includes(c.id)) {
+      skipped(c.id, "resume START_FROM=M10 (prior live PASS; not re-created)");
+      continue;
+    }
     const expected = expectQuote(c.tariffId, c.wellnessEquipmentIds);
     if ("error" in expected) fail(`${c.id}: fixture error`);
     const fields = syntheticMassageFields(randomUUID(), {
@@ -408,7 +529,13 @@ async function main() {
       wellnessEquipmentIds: c.wellnessEquipmentIds,
     });
     info(`${c.id}: placing ${c.tariffId} (€${expected.priceEuro}, ${expected.totalSessionMinutes}m)`);
-    await placeSuccessfulOrder(baseOrigin, supabase, fields, expected);
+    await placeSuccessfulOrder(
+      baseOrigin,
+      supabase,
+      fields,
+      expected,
+      gatedPostOrder,
+    );
     ok(`${c.id} passed`);
   }
 
@@ -418,14 +545,24 @@ async function main() {
       tariffId: "premium-wellness-120",
       wellnessEquipmentIds: ["moxi"],
     });
-    await expectOrderRejected(baseOrigin, fields, "M11 Premium+equipment double-charge");
+    await expectOrderRejected(
+      baseOrigin,
+      fields,
+      "M11 Premium+equipment double-charge",
+      gatedPostOrder,
+    );
   }
   {
     const fields = {
       ...syntheticMassageFields(randomUUID(), { tariffId: "relaxing-60" }),
       priceEuro: 1,
     };
-    await expectOrderRejected(baseOrigin, fields, "Reject client priceEuro substitution");
+    await expectOrderRejected(
+      baseOrigin,
+      fields,
+      "Reject client priceEuro substitution",
+      gatedPostOrder,
+    );
   }
   {
     const fields = {
@@ -436,6 +573,7 @@ async function main() {
       baseOrigin,
       fields,
       "Reject client totalSessionMinutes substitution",
+      gatedPostOrder,
     );
   }
   {
@@ -443,14 +581,24 @@ async function main() {
       tariffId: "relaxing-60",
       wellnessEquipmentIds: ["spine-system"],
     });
-    await expectOrderRejected(baseOrigin, fields, "Reject unknown equipment");
+    await expectOrderRejected(
+      baseOrigin,
+      fields,
+      "Reject unknown equipment",
+      gatedPostOrder,
+    );
   }
   {
     const fields = syntheticMassageFields(randomUUID(), {
       tariffId: "relaxing-60",
       wellnessEquipmentIds: ["moxi", "moxi"],
     });
-    await expectOrderRejected(baseOrigin, fields, "Reject duplicate equipment ids");
+    await expectOrderRejected(
+      baseOrigin,
+      fields,
+      "Reject duplicate equipment ids",
+      gatedPostOrder,
+    );
   }
 
   // ----- M12 sequential replay -----
@@ -465,6 +613,7 @@ async function main() {
     supabase,
     createFields,
     createExpected,
+    gatedPostOrder,
   );
   info("M12: sequential replay same fingerprint");
   {
@@ -474,7 +623,7 @@ async function main() {
       draftToken: draftReplay.draftToken,
       turnstileToken: TURNSTILE_DUMMY_TOKEN,
     });
-    const replayed = await postOrder(baseOrigin, replayBody);
+    const replayed = await gatedPostOrder(baseOrigin, replayBody);
     if (replayed.status !== 200 || !replayed.data?.ok) {
       fail(`M12 replay failed HTTP ${replayed.status}`);
     }
@@ -499,7 +648,7 @@ async function main() {
       draftToken: draftOrder.draftToken,
       turnstileToken: TURNSTILE_DUMMY_TOKEN,
     });
-    const res = await postOrder(baseOrigin, body);
+    const res = await gatedPostOrder(baseOrigin, body);
     if (res.status !== 200 || !res.data?.ok) {
       fail(
         `Equipment order replay expected 200, got HTTP ${res.status} err=${safeSummary(res.data?.error)}`,
@@ -513,8 +662,14 @@ async function main() {
     ok("Fingerprint: same equipment ids different order → replay (not mismatch)");
   }
 
-  // ----- M13 concurrent race -----
+  // ----- M13 concurrent race (single batch: parallel + retry reserve) -----
   {
+    const raceNeed = ORDER_RACE_PARALLEL + ORDER_RACE_RETRY_RESERVE;
+    await budget.ensureCapacity(raceNeed);
+    info(
+      `M13: reserved batch capacity ${raceNeed} (parallel ${ORDER_RACE_PARALLEL} + retry ${ORDER_RACE_RETRY_RESERVE})`,
+    );
+
     const raceKey = randomUUID();
     const raceExpected = expectQuote("sports-60", ["eye-system"]);
     const raceFields = syntheticMassageFields(randomUUID(), {
@@ -534,6 +689,8 @@ async function main() {
       draftToken: draftB.draftToken,
       turnstileToken: TURNSTILE_DUMMY_TOKEN,
     });
+
+    await budget.acquire(ORDER_RACE_PARALLEL);
     const [resA, resB] = await Promise.all([
       postOrder(baseOrigin, bodyA),
       postOrder(baseOrigin, bodyB),
@@ -548,12 +705,25 @@ async function main() {
         break;
       }
     }
+    const retryAttempts = Math.min(ORDER_RACE_RETRY_RESERVE, budget.remaining);
     if (!winnerRef) {
-      const waited = await waitForOrderRef(baseOrigin, raceFields, raceKey);
+      if (retryAttempts < 1) {
+        fail("M13 pending without retry budget — stop (no 429 bypass)");
+      }
+      const waited = await waitForOrderRef(baseOrigin, raceFields, raceKey, {
+        attempts: retryAttempts,
+        postOrderFn: gatedPostOrder,
+      });
       winnerRef = waited.data.orderRef;
       winnerPrice = waited.data.priceEuro;
     } else if (outcomes.some((r) => r.status === 409)) {
-      const waited = await waitForOrderRef(baseOrigin, raceFields, raceKey);
+      if (retryAttempts < 1) {
+        fail("M13 peer 409 without retry budget — stop (no 429 bypass)");
+      }
+      const waited = await waitForOrderRef(baseOrigin, raceFields, raceKey, {
+        attempts: retryAttempts,
+        postOrderFn: gatedPostOrder,
+      });
       if (waited.data.orderRef !== winnerRef) {
         fail("M13 retry orderRef diverged");
       }
@@ -591,7 +761,7 @@ async function main() {
       draftToken: draftTariff.draftToken,
       turnstileToken: TURNSTILE_DUMMY_TOKEN,
     });
-    const tariffRes = await postOrder(baseOrigin, tariffBody);
+    const tariffRes = await gatedPostOrder(baseOrigin, tariffBody);
     if (tariffRes.status !== 409) {
       fail(`M14 tariff mismatch expected 409, got ${tariffRes.status}`);
     }
@@ -607,7 +777,7 @@ async function main() {
       draftToken: draftEquip.draftToken,
       turnstileToken: TURNSTILE_DUMMY_TOKEN,
     });
-    const equipRes = await postOrder(baseOrigin, equipBody);
+    const equipRes = await gatedPostOrder(baseOrigin, equipBody);
     if (equipRes.status !== 409) {
       fail(`M14 equipment mismatch expected 409, got ${equipRes.status}`);
     }
@@ -634,6 +804,12 @@ async function main() {
     ok("M14 DB invariants intact after mismatches");
   }
 
+  if (resumeM10) {
+    info(
+      `Resume summary: ${PRICING_IDS_BEFORE_M10.join(", ")} were SKIPPED (not PASS); remaining scenarios executed under order-POST budget`,
+    );
+  }
+  info(`Order POST batches opened via gap: ${budget.gapCalls}`);
   ok("All Preview E2E Massage & Wellness scenarios passed (M1–M14 + extras)");
 }
 

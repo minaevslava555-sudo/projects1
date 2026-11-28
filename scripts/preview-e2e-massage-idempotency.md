@@ -67,6 +67,35 @@ Harness does **not** decrypt or assert these flags from Vercel; missing server f
 
 Assertions: full `pricing_snapshot`, `price_euro`, `massage_category` (= tariff id), `massage_minutes` (= **base** duration), `request_fingerprint`.
 
+## Rate limit (do not bypass)
+
+App (`handleOrderPost`): `consumeRateLimit(\`order:${ip}\`, 10, 600)` — **10** `POST /api/order` per IP per Redis window.
+
+Important: each `INCR` also **refreshes** `EXPIRE` to 600s. Continuous traffic never resets the counter; **only ≥610s with zero order POST** lets the key expire. Unexpected **HTTP 429** → harness **stops immediately** (no auto-retry).
+
+Harness budget (stricter than app):
+
+| Control | Value |
+|---------|--------|
+| Max order POST per batch | **8** (includes rejects, replay, race, retries) |
+| Silence between batches | **610_000 ms** |
+| M13 concurrent | **2** parallel + **4** retry reserve in one batch |
+
+Draft / Vercel API / Supabase SELECT do not consume `order:` budget.
+
+### Production follow-up (not changed here)
+
+Redis TTL refresh on every `consumeRateLimit` call (including rejected 429) can **extend** a busy client's lockout. Track as a Production hardening review item — do **not** weaken limits for E2E.
+
+## Resume after partial PASS (`START_FROM=M10`)
+
+After a live stop at M10 (rate limit) when M1–M9 already passed:
+
+1. Wait **≥ 610 seconds** with **no** `POST /api/order` from the test IP (draft/pings OK).
+2. Set `PREVIEW_E2E_MASSAGE_START_FROM=M10`.
+3. Run the harness. M1–M9 are logged as **`SKIPPED`** (not `PASS`) and are **not** re-created.
+4. Unset `PREVIEW_E2E_MASSAGE_START_FROM` for a full matrix run (default).
+
 ## Commands
 
 ```powershell
@@ -76,7 +105,18 @@ node --check scripts/preview-e2e-massage-idempotency.mjs
 node scripts/preview-e2e-massage-idempotency.mjs --self-check
 ```
 
-Live only after repin + explicit approval (not documented as a default habit).
+### Resume live (after ≥610s silence + explicit approval)
+
+```powershell
+$env:PREVIEW_E2E_MASSAGE_START_FROM = "M10"
+$env:ALLOW_PREVIEW_E2E_MASSAGE_IDEMPOTENCY = "1"
+try {
+  node scripts/preview-e2e-massage-idempotency.mjs
+} finally {
+  $env:ALLOW_PREVIEW_E2E_MASSAGE_IDEMPOTENCY = "0"
+  Remove-Item Env:PREVIEW_E2E_MASSAGE_START_FROM -ErrorAction SilentlyContinue
+}
+```
 
 ## Client vs server equipment/premium flags
 

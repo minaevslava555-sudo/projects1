@@ -37,6 +37,86 @@ export const TURNSTILE_DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 export const PENDING_RETRY_LIMIT = 8;
 export const PENDING_RETRY_MS = 400;
 
+/**
+ * App POST /api/order limit is consumeRateLimit(`order:${ip}`, 10, 600).
+ * Harness uses a stricter batch budget and never auto-retries HTTP 429.
+ * Each order POST refreshes Redis EXPIRE — silence must be continuous.
+ */
+export const APP_ORDER_RATE_LIMIT = 10;
+export const APP_ORDER_RATE_WINDOW_SEC = 600;
+/** Max harness order POSTs per batch (rejects/replay/race/retries included). */
+export const ORDER_POST_BUDGET_PER_BATCH = 8;
+/** Minimum silence between batches (ms); > app window so TTL can expire. */
+export const ORDER_POST_BATCH_GAP_MS = 610_000;
+/** Concurrent race: parallel POSTs reserved up-front. */
+export const ORDER_RACE_PARALLEL = 2;
+/** Concurrent race: reserved slots for waitForOrderRef follow-ups in same batch. */
+export const ORDER_RACE_RETRY_RESERVE = 4;
+
+/**
+ * Tracks POST /api/order budget. Does not weaken app rate limit.
+ * @param {{ maxPerBatch?: number, gapMs?: number, sleep?: (ms: number) => Promise<void> }} [options]
+ */
+export function createOrderPostBudget(options = {}) {
+  const maxPerBatch = options.maxPerBatch ?? ORDER_POST_BUDGET_PER_BATCH;
+  const gapMs = options.gapMs ?? ORDER_POST_BATCH_GAP_MS;
+  const sleep =
+    options.sleep ??
+    ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  let used = 0;
+  let gapCalls = 0;
+
+  if (!Number.isInteger(maxPerBatch) || maxPerBatch < 1) {
+    fail("Order POST budget maxPerBatch must be a positive integer");
+  }
+  if (!Number.isFinite(gapMs) || gapMs < APP_ORDER_RATE_WINDOW_SEC * 1000) {
+    fail(
+      `Order POST batch gapMs must be ≥ ${APP_ORDER_RATE_WINDOW_SEC * 1000} (app window)`,
+    );
+  }
+
+  return {
+    get used() {
+      return used;
+    },
+    get remaining() {
+      return maxPerBatch - used;
+    },
+    get maxPerBatch() {
+      return maxPerBatch;
+    },
+    get gapMs() {
+      return gapMs;
+    },
+    get gapCalls() {
+      return gapCalls;
+    },
+    /** Ensure `n` slots fit; if not, wait `gapMs` with zero order POSTs and reset. */
+    async ensureCapacity(n) {
+      if (!Number.isInteger(n) || n < 1) {
+        fail("Order POST ensureCapacity(n) requires n ≥ 1");
+      }
+      if (n > maxPerBatch) {
+        fail(
+          `Order POST need ${n} exceeds batch max ${maxPerBatch} (app limit ${APP_ORDER_RATE_LIMIT}/${APP_ORDER_RATE_WINDOW_SEC}s)`,
+        );
+      }
+      if (used + n <= maxPerBatch) return;
+      info(
+        `Order POST budget: need ${n}, used ${used}/${maxPerBatch} — waiting ${gapMs}ms with zero order POST (Redis TTL refresh risk)`,
+      );
+      await sleep(gapMs);
+      gapCalls += 1;
+      used = 0;
+    },
+    /** Reserve `n` slots (call once before parallel POSTs). */
+    async acquire(n = 1) {
+      await this.ensureCapacity(n);
+      used += n;
+    },
+  };
+}
+
 /** Allowed fetch destinations (exact origin). Credentials stay host-bound. */
 export const ALLOWED_ORIGINS = new Set([
   new URL(EXPECTED_BASE_URL).origin,
@@ -541,6 +621,15 @@ export async function postOrder(baseOrigin, body) {
   } catch {
     fail(`order response not JSON (HTTP ${response.status})`);
   }
+  // App rate limit: never auto-retry — each hit refreshes Redis TTL on rl:order:<ip>.
+  if (response.status === 429) {
+    fail(
+      `HTTP 429 on POST /api/order — stop immediately (no auto-retry). ` +
+        `App limit ${APP_ORDER_RATE_LIMIT}/${APP_ORDER_RATE_WINDOW_SEC}s per IP; ` +
+        `wait ≥${ORDER_POST_BATCH_GAP_MS / 1000}s with zero order POST before resume. ` +
+        `err=${safeSummary(data?.error)}`,
+    );
+  }
   return { status: response.status, data };
 }
 
@@ -548,8 +637,11 @@ export async function waitForOrderRef(
   baseOrigin,
   fields,
   idempotencyKey,
-  { attempts = PENDING_RETRY_LIMIT } = {},
+  { attempts = PENDING_RETRY_LIMIT, postOrderFn = postOrder } = {},
 ) {
+  if (!Number.isInteger(attempts) || attempts < 1) {
+    fail("waitForOrderRef attempts must be ≥ 1");
+  }
   let last = null;
   for (let i = 0; i < attempts; i += 1) {
     const draft = await createDraft(baseOrigin);
@@ -558,7 +650,7 @@ export async function waitForOrderRef(
       draftToken: draft.draftToken,
       turnstileToken: TURNSTILE_DUMMY_TOKEN,
     });
-    last = await postOrder(baseOrigin, body);
+    last = await postOrderFn(baseOrigin, body);
     if (last.status === 200 && last.data?.ok && last.data?.orderRef) {
       return last;
     }
