@@ -5,7 +5,13 @@
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   /* HAVENLY Design System A — Premium Mediterranean */
   --color-ink: #1b2521;
-  --color-muted: #5c6b63;
+  /*
+    Informational secondary copy — same pigment as the Cleaning v1 preview hint
+    (`text-sm text-ink` → rgb(27,37,33)). Not a washed gray: body explanations,
+    durations, From-prices, step captions and equipment blurbs share this token
+    via `text-muted` / `--havenly-text-secondary`.
+  */
+  --color-muted: #1b2521;
   --color-paper: #f7f5f0;
   --color-mist: #d9d2c6;
   --color-sand: #e7ddce;
@@ -13,6 +19,9 @@
   --color-olive-deep: #2a3a32;
   --color-gold: #b59a6b;
   --color-danger: #8f2f2f;
+  /* Light secondary on dark / photo — paper-level clarity matching ink-on-light. */
+  --color-on-dark-muted: #f7f5f0;
+  --color-on-photo-muted: #f7f5f0;
 }
 
 /*
@@ -32,6 +41,26 @@
   --motion-rise: 1rem;
   --motion-lift: 4px;
   --radius-control: 12px;
+  /* Semantic aliases — one family for informational secondary copy. */
+  --havenly-text-secondary: var(--color-ink);
+  --havenly-text-secondary-on-dark: var(--color-paper);
+  --havenly-text-secondary-on-photo: var(--color-paper);
+}
+
+/* Ensure Tailwind `text-muted` cannot be undercut by parent tint / legacy opacity. */
+.havenly-landing .text-muted {
+  color: var(--havenly-text-secondary);
+  opacity: 1;
+}
+
+.havenly-landing .text-on-dark-muted {
+  color: var(--havenly-text-secondary-on-dark);
+  opacity: 1;
+}
+
+.havenly-landing .text-on-photo-muted {
+  color: var(--havenly-text-secondary-on-photo);
+  opacity: 1;
 }
 
 /* Direct home ↔ service swap — no outgoing pin / cover / reveal layers. */
@@ -49,7 +78,7 @@
 
 .havenly-landing header nav button {
   background: transparent !important;
-  color: rgb(255 255 255 / 0.85) !important;
+  color: var(--color-on-photo-muted) !important;
 }
 
 .havenly-landing header nav button:hover {
@@ -152,7 +181,7 @@
 /* Unlayered `.havenly-landing a { color: inherit }` beats Tailwind text-white/90
    (root landing uses text-ink). Scope only the mobile-menu WhatsApp <a>. */
 .havenly-landing #mobile-nav a.mobile-nav-item {
-  color: rgb(255 255 255 / 0.9);
+  color: var(--color-on-photo-muted);
 }
 
 .havenly-landing #mobile-nav a.mobile-nav-item:hover {
@@ -389,12 +418,12 @@
 }
 
 .havenly-landing .booking-cleaning-metric-label {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--color-muted);
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
 .havenly-landing .booking-cleaning-metric-value {
@@ -423,16 +452,36 @@
 
 @media (min-width: 480px) {
   .havenly-landing .booking-cleaning-metric-label {
-    font-size: 0.7rem;
+    font-size: 0.8125rem;
   }
 
   .havenly-landing .booking-cleaning-metric-value {
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
   }
 
   .havenly-landing .booking-cleaning-metric-total {
     font-size: 1.05rem;
   }
+}
+
+/* Comfortable tap targets for schedule time slots + repair photo actions. */
+.havenly-landing .booking-time-slot {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.havenly-landing .booking-photo-action {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.havenly-landing .booking-time-slot-grid {
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (min-width: 640px) {

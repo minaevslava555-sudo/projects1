@@ -382,13 +382,13 @@ export default function Home() {
                   <p className="hidden font-display text-[1.65rem] font-medium tracking-[0.22em] text-white sm:block sm:text-3xl sm:tracking-[0.24em]">
                     HAVENLY
                   </p>
-                  <p className="text-[0.7rem] font-medium tracking-[0.28em] text-sand/90 uppercase sm:mt-6 sm:text-xs">
+                  <p className="text-xs font-medium tracking-[0.22em] text-sand uppercase sm:mt-6 sm:text-[0.8125rem]">
                     {t("Hero.eyebrow")}
                   </p>
                   <h1 className="mt-3 max-w-[16ch] font-display text-[2.35rem] font-medium leading-[1.08] tracking-[-0.01em] text-white sm:mt-4 sm:text-5xl lg:text-[3.55rem] lg:leading-[1.05]">
                     {t("Hero.title")}
                   </h1>
-                  <p className="mt-4 max-w-md text-[0.98rem] leading-relaxed text-white/82 sm:mt-5 sm:text-lg">
+                  <p className="mt-4 max-w-md text-[0.98rem] leading-relaxed text-on-photo-muted sm:mt-5 sm:text-lg">
                     {t("Hero.subtitleMobile")}
                   </p>
                   <div className="mt-8 flex flex-col gap-3 sm:mt-10 sm:flex-row sm:items-center sm:gap-4">
@@ -442,18 +442,18 @@ export default function Home() {
                         alt={item.imageAlt}
                         className="service-card-image absolute inset-0 h-full w-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_35%,rgba(27,37,33,0.55)_68%,rgba(27,37,33,0.92)_100%)]" />
+                      <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_28%,rgba(27,37,33,0.62)_64%,rgba(27,37,33,0.94)_100%)]" />
                       <div className="relative flex h-full flex-col justify-end p-6">
                         <p className="font-display text-[1.65rem] font-medium leading-tight text-white">
                           {item.title}
                         </p>
-                        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-white/78">
+                        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-on-photo-muted">
                           {item.blurb}
                         </p>
                         <p className="mt-4 text-xs font-semibold tracking-[0.14em] text-gold uppercase">
                           {item.price}
                         </p>
-                        <p className="service-card-explore mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white/90 transition group-hover:text-white">
+                        <p className="service-card-explore mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white transition group-hover:text-white">
                           <span>{item.explore}</span>
                           <span aria-hidden="true">→</span>
                         </p>
@@ -479,16 +479,16 @@ export default function Home() {
                         alt={item.imageAlt}
                         className="absolute inset-0 h-full w-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_30%,rgba(27,37,33,0.5)_62%,rgba(27,37,33,0.92)_100%)]" />
+                      <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_24%,rgba(27,37,33,0.58)_60%,rgba(27,37,33,0.94)_100%)]" />
                       <div className="relative flex h-full flex-col justify-end p-5">
                         <p className="font-display text-2xl font-medium text-white">{item.title}</p>
-                        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-white/78">
+                        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-on-photo-muted">
                           {item.blurb}
                         </p>
                         <p className="mt-3 text-xs font-semibold tracking-[0.14em] text-gold uppercase">
                           {item.price}
                         </p>
-                        <p className="service-card-explore mt-2.5 inline-flex items-center gap-1.5 text-sm font-semibold text-white/90">
+                        <p className="service-card-explore mt-2.5 inline-flex items-center gap-1.5 text-sm font-semibold text-white">
                           <span>{item.explore}</span>
                           <span aria-hidden="true">→</span>
                         </p>
@@ -572,7 +572,7 @@ export default function Home() {
                         <p className="font-display text-2xl font-medium text-white sm:text-3xl">
                           {serviceMeta[includedService].title}
                         </p>
-                        <p className="mt-1 text-sm text-white/75">
+                        <p className="mt-1 text-sm text-on-photo-muted">
                           {serviceMeta[includedService].rateLabel}
                         </p>
                       </div>
@@ -837,7 +837,7 @@ export default function Home() {
                 key={link.href}
                 type="button"
                 onClick={() => onNavClick(link.href)}
-                className="text-sm font-medium text-white/85 transition hover:text-white"
+                className="text-sm font-medium text-on-photo-muted transition hover:text-white"
               >
                 {t(`Nav.${link.key}`)}
               </button>
@@ -885,7 +885,7 @@ export default function Home() {
                   type="button"
                   tabIndex={navOpen ? 0 : -1}
                   onClick={() => onNavClick(link.href)}
-                  className="mobile-nav-item min-h-11 px-3 py-2.5 text-left text-base font-medium text-white/90 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                  className="mobile-nav-item min-h-11 px-3 py-2.5 text-left text-base font-medium text-on-photo-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                 >
                   {t(`Nav.${link.key}`)}
                 </button>
@@ -896,7 +896,7 @@ export default function Home() {
                 rel="noopener noreferrer"
                 tabIndex={navOpen ? 0 : -1}
                 aria-label={t("Hero.whatsAppAria")}
-                className="mobile-nav-item mt-1.5 min-h-11 px-3 py-2.5 text-left text-base font-medium text-white/90 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                className="mobile-nav-item mt-1.5 min-h-11 px-3 py-2.5 text-left text-base font-medium text-on-photo-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
               >
                 {t("Hero.whatsApp")}
               </a>
@@ -938,14 +938,14 @@ export default function Home() {
         </div>
       </main>
 
-      <footer className="border-t border-mist bg-olive-deep py-12 text-paper/75">
+      <footer className="border-t border-mist bg-olive-deep py-12 text-on-dark-muted">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 sm:grid-cols-3 sm:px-8 lg:px-10">
           <div>
             <p className="font-display text-2xl font-medium tracking-[0.16em] text-white">
               HAVENLY
             </p>
-            <p className="mt-2 text-sm tracking-[0.08em] text-sand/80">{t("Footer.tagline")}</p>
-            <p className="mt-4 text-sm text-sand/60">{t("Footer.copyright")}</p>
+            <p className="mt-2 text-sm tracking-[0.08em] text-on-dark-muted">{t("Footer.tagline")}</p>
+            <p className="mt-4 text-sm text-on-dark-muted">{t("Footer.copyright")}</p>
           </div>
 
           <div>
@@ -996,7 +996,7 @@ export default function Home() {
             <p className="text-sm font-semibold tracking-[0.14em] text-white uppercase">
               {t("Footer.coverage")}
             </p>
-            <p className="mt-4 text-sm leading-relaxed text-sand/80">{t("Footer.cities")}</p>
+            <p className="mt-4 text-sm leading-relaxed text-on-dark-muted">{t("Footer.cities")}</p>
             <a
               href="https://wa.me/351920024478"
               target="_blank"

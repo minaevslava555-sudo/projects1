@@ -95,6 +95,19 @@ function isBookingTextField(el: EventTarget | null): el is HTMLElement {
   );
 }
 
+/**
+ * Native `type="date"` opens via user activation on focus/click. Smooth
+ * scrollIntoView on focusin can cancel the first picker open and cause a jump.
+ * Keep auto-reveal for text/select/textarea (keyboard inset path).
+ */
+function shouldAutoRevealFocusedField(
+  el: EventTarget | null,
+): el is HTMLElement {
+  if (!isBookingTextField(el)) return false;
+  if (el instanceof HTMLInputElement && el.type === "date") return false;
+  return true;
+}
+
 function getDialogFocusable(container: HTMLElement): HTMLElement[] {
   const nodes = [
     ...container.querySelectorAll<HTMLElement>(
@@ -389,7 +402,7 @@ function Field({
 }
 
 const inputClass =
-  "havenly-control w-full border border-mist bg-white px-4 py-3 text-ink outline-none transition placeholder:text-muted/60 focus:border-olive";
+  "havenly-control w-full border border-mist bg-white px-4 py-3 text-base text-ink outline-none transition placeholder:text-muted focus:border-olive focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
 
 function mergeCleaningV1BaseAndExtra(
   base: CleaningV1RoomCounts,
@@ -1072,12 +1085,14 @@ export default function BookingWizard({
 
     const revealFocusedField = (behavior: ScrollBehavior) => {
       const active = document.activeElement;
-      if (!isBookingTextField(active) || !scroller.contains(active)) return;
+      if (!shouldAutoRevealFocusedField(active) || !scroller.contains(active)) {
+        return;
+      }
       active.scrollIntoView({ block: "center", behavior });
     };
 
     const onFocusIn = (event: FocusEvent) => {
-      if (!isBookingTextField(event.target)) return;
+      if (!shouldAutoRevealFocusedField(event.target)) return;
       window.requestAnimationFrame(() => {
         applyKeyboardInset();
         revealFocusedField(reducedMotion ? "auto" : "smooth");
@@ -1786,7 +1801,7 @@ export default function BookingWizard({
         <div className="shrink-0 border-b border-mist bg-paper px-5 py-4 sm:px-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium tracking-[0.18em] text-gold uppercase">
+              <p className="text-[0.8125rem] font-medium tracking-[0.16em] text-gold uppercase">
                 {t("eyebrow")}
               </p>
               <h2 id={titleId} className="mt-1 font-display text-2xl font-medium text-ink">
@@ -1848,7 +1863,7 @@ export default function BookingWizard({
                 ref={stepHeadingRef}
                 id={stepHeadingId}
                 tabIndex={-1}
-                className="mt-2 text-xs tracking-[0.14em] text-muted uppercase outline-none"
+                className="mt-2 text-[0.8125rem] tracking-[0.12em] text-muted uppercase outline-none"
                 aria-live="polite"
               >
                 {t("stepOf", {
@@ -1904,7 +1919,7 @@ export default function BookingWizard({
         >
         {successRef ? (
           <div className="space-y-4 px-5 py-8 text-center sm:px-6">
-            <p className="text-xs font-medium tracking-[0.18em] text-gold uppercase">
+            <p className="text-[0.8125rem] font-medium tracking-[0.16em] text-gold uppercase">
               {t("successEyebrow")}
             </p>
             <p className="font-display text-3xl font-medium text-ink">{t("thankYou")}</p>
@@ -1980,7 +1995,7 @@ export default function BookingWizard({
                     key={value}
                     type="button"
                     onClick={() => onServiceChange(value)}
-                    className={`havenly-control px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                    className={`havenly-control min-h-11 px-2 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                       service === value
                         ? "bg-olive text-white shadow-sm shadow-olive/25"
                         : "border border-mist bg-white text-ink hover:border-olive/50"
@@ -2006,7 +2021,7 @@ export default function BookingWizard({
             {step === "configure" && service === "repair" ? (
               <div className="rounded-xl border border-sand bg-sand/70 px-4 py-3 text-sm leading-relaxed text-ink">
                 <p className="font-medium">{t("quoteBannerTitle")}</p>
-                <p className="mt-1 text-olive/80">{t("quoteBannerBody")}</p>
+                <p className="mt-1 text-olive">{t("quoteBannerBody")}</p>
               </div>
             ) : null}
 
@@ -2095,8 +2110,8 @@ export default function BookingWizard({
                             >
                               <span>{t(`cleaningV1Presets.${presetId}`)}</span>
                               <span
-                                className={`text-[0.7rem] font-medium tracking-wide ${
-                                  selected ? "text-white/85" : "text-muted"
+                                className={`text-xs font-medium tracking-wide ${
+                                  selected ? "text-white" : "text-muted"
                                 }`}
                               >
                                 {fromPrice != null
@@ -2109,7 +2124,7 @@ export default function BookingWizard({
                           );
                         })}
                       </div>
-                      <p className="mt-2 text-xs text-muted">
+                      <p className="mt-2 text-sm text-muted">
                         {t("cleaningV1PresetsHint")}
                       </p>
                       {extraRoomsCapNoticeKeys.length > 0 ? (
@@ -2131,7 +2146,7 @@ export default function BookingWizard({
                         <p className="mb-2 block text-sm font-medium text-ink">
                           {t("cleaningV1IncludedHeading")}
                         </p>
-                        <ul className="space-y-1.5 text-sm text-ink/85">
+                        <ul className="space-y-1.5 text-sm text-ink">
                           {CLEANING_V1_ROOM_KEYS.filter(
                             (key) => cleaningV1BaseRooms[key] > 0,
                           ).map((key) => (
@@ -2154,7 +2169,7 @@ export default function BookingWizard({
                         <p className="mb-1 block text-sm font-medium text-ink">
                           {t("cleaningV1ExtraRoomsHeading")}
                         </p>
-                        <p className="mb-3 text-xs text-muted">
+                        <p className="mb-3 text-sm text-muted">
                           {t("cleaningV1ExtraRoomsHint")}
                         </p>
                         <div className="space-y-3">
@@ -2199,10 +2214,10 @@ export default function BookingWizard({
                                 aria-label={label}
                               >
                                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                                  <span className="text-xs font-medium text-ink/80">
+                                  <span className="text-sm font-medium text-ink">
                                     {label}
                                   </span>
-                                  <span className="text-[0.7rem] text-muted">
+                                  <span className="text-xs text-muted">
                                     {t("cleaningV1AddUnitMeta", {
                                       time:
                                         Math.round(unitMinutes) % 60 === 0
@@ -2292,7 +2307,7 @@ export default function BookingWizard({
                         <p className="mb-1 block text-sm font-medium text-ink">
                           {t("cleaningV1AddonsHeading")}
                         </p>
-                        <p className="mb-3 text-xs text-muted">
+                        <p className="mb-3 text-sm text-muted">
                           {t("cleaningV1AddonsSectionHint")}
                         </p>
                         <div className="space-y-3">
@@ -2332,10 +2347,10 @@ export default function BookingWizard({
                                 aria-label={label}
                               >
                                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                                  <span className="text-xs font-medium text-ink/80">
+                                  <span className="text-sm font-medium text-ink">
                                     {label}
                                   </span>
-                                  <span className="text-[0.7rem] text-muted">
+                                  <span className="text-xs text-muted">
                                     {t("cleaningV1AddUnitMeta", {
                                       time: t("cleaningV1UnitMinutes", {
                                         count: unitMinutes,
@@ -2350,7 +2365,7 @@ export default function BookingWizard({
                                   </span>
                                 </div>
                                 {unitHint ? (
-                                  <p className="mb-2 text-xs leading-snug text-muted">
+                                  <p className="mb-2 text-sm leading-snug text-muted">
                                     {unitHint}
                                   </p>
                                 ) : null}
@@ -2489,16 +2504,16 @@ export default function BookingWizard({
                               </div>
                             </div>
                             {cleaningV1Estimate.result.minimumPriceApplied ? (
-                              <p className="booking-cleaning-formula mt-2 text-xs leading-snug text-olive/80 sm:text-sm">
+                              <p className="booking-cleaning-formula mt-2 text-sm leading-snug text-olive">
                                 {t("cleaningV1MinimumPriceNote", {
                                   min: formatEuro(CLEANING_V1_MIN_PRICE_EURO),
                                 })}
                               </p>
                             ) : null}
-                            <p className="booking-cleaning-formula mt-2 text-xs leading-snug text-olive/80 sm:text-sm">
+                            <p className="booking-cleaning-formula mt-2 text-sm leading-snug text-olive">
                               {t("cleaningV1EstimateNote")}
                             </p>
-                            <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
+                            <p className="mt-1 text-sm leading-snug text-muted">
                               {t("cleaningV1ExtrasConfirmNote")}
                             </p>
                           </motion.div>
@@ -2517,7 +2532,7 @@ export default function BookingWizard({
                             <p className="text-sm font-medium text-ink">
                               {t("cleaningV1QuoteTitle")}
                             </p>
-                            <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
+                            <p className="mt-1 text-sm leading-snug text-muted">
                               {t("cleaningV1QuoteBody")}
                             </p>
                           </motion.div>
@@ -2533,7 +2548,7 @@ export default function BookingWizard({
                             }}
                             className="booking-cleaning-estimate-idle"
                           >
-                            <p className="text-xs leading-snug text-muted sm:text-sm">
+                            <p className="text-sm leading-snug text-muted">
                               {cleaningV1Estimate?.status === "invalid"
                                 ? t("cleaningV1InvalidHint")
                                 : t("cleaningV1IncompleteHint")}
@@ -2674,8 +2689,8 @@ export default function BookingWizard({
                                 </p>
                               </div>
                             </div>
-                            <p className="booking-cleaning-formula mt-2 text-xs leading-snug text-olive/80 sm:text-sm">
-                              <span className="font-medium text-ink/70">
+                            <p className="booking-cleaning-formula mt-2 text-sm leading-snug text-olive">
+                              <span className="font-medium text-ink">
                                 {t("estimateFormulaLabel")}:{" "}
                               </span>
                               {t("cleaningFormula", {
@@ -2697,7 +2712,7 @@ export default function BookingWizard({
                             }}
                             className="booking-cleaning-estimate-idle"
                           >
-                            <p className="text-xs leading-snug text-muted sm:text-sm">
+                            <p className="text-sm leading-snug text-muted">
                               {t("chooseRoomsHint")}
                             </p>
                           </motion.div>
@@ -2762,9 +2777,9 @@ export default function BookingWizard({
                                     {t(`massageV1Tariffs.${displayTariffId}`)}
                                   </p>
                                   <p
-                                    className={`mt-1 text-xs ${
+                                    className={`mt-1 text-sm ${
                                       active && isPremiumCard
-                                        ? "text-paper/70"
+                                        ? "text-on-dark-muted"
                                         : "text-muted"
                                     }`}
                                   >
@@ -2891,7 +2906,7 @@ export default function BookingWizard({
                                       <p className="text-sm font-medium text-ink">
                                         {t(`massageV1EquipmentNames.${id}`)}
                                       </p>
-                                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                                      <p className="mt-0.5 text-sm leading-relaxed text-muted">
                                         {tEquip(`items.${id}.short`)}
                                       </p>
                                     </div>
@@ -2906,7 +2921,7 @@ export default function BookingWizard({
                                       ✓
                                     </span>
                                   </div>
-                                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                                     <span>
                                       {item.extraBookingMin > 0
                                         ? t("massageV1ExtraTime", {
@@ -3053,7 +3068,7 @@ export default function BookingWizard({
                 </Field>
                 <div>
                   <p className="mb-2 text-sm font-medium text-ink">{t("photosLabel")}</p>
-                  <p className="mb-2 text-xs text-muted">{t("photosHint")}</p>
+                  <p className="mb-2 text-sm text-muted">{t("photosHint")}</p>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -3076,7 +3091,7 @@ export default function BookingWizard({
                     type="button"
                     disabled={hasUploadingPhotos || occupiedPhotoSlots >= 5}
                     onClick={() => openPhotoPicker()}
-                    className="havenly-control inline-flex items-center border border-mist bg-white px-4 py-3 text-sm font-semibold text-ink transition hover:border-olive disabled:opacity-50"
+                    className="havenly-control inline-flex min-h-11 items-center border border-mist bg-white px-4 py-3 text-sm font-semibold text-ink transition hover:border-olive focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-50"
                   >
                     {occupiedPhotoSlots > 0 ? t("addMorePhotos") : t("choosePhotos")}
                   </button>
@@ -3095,12 +3110,12 @@ export default function BookingWizard({
                               className="h-full w-full object-cover"
                             />
                             <span
-                              className={`absolute bottom-0 left-0 right-0 px-2 py-1 text-[11px] font-semibold ${
+                              className={`absolute bottom-0 left-0 right-0 px-2 py-1.5 text-xs font-semibold ${
                                 item.status === "uploaded"
                                   ? "bg-olive text-white"
                                   : item.status === "failed"
                                     ? "bg-danger text-white"
-                                    : "bg-ink/70 text-white"
+                                    : "bg-ink/80 text-white"
                               }`}
                             >
                               {item.status === "uploading"
@@ -3115,13 +3130,13 @@ export default function BookingWizard({
                             {item.status === "failed" && item.error ? (
                               <p className="text-xs text-danger">{item.error}</p>
                             ) : null}
-                            <div className="flex flex-wrap gap-1">
+                            <div className="flex flex-wrap gap-2">
                               {item.status === "failed" ? (
                                 <button
                                   type="button"
                                   onClick={() => void retryRepairPhoto(item)}
                                   disabled={hasUploadingPhotos}
-                                  className="border border-mist px-2 py-1 text-[11px] font-semibold text-ink disabled:opacity-50"
+                                  className="booking-photo-action havenly-control border border-mist px-3 text-sm font-semibold text-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                                 >
                                   {t("retry")}
                                 </button>
@@ -3130,7 +3145,7 @@ export default function BookingWizard({
                                 type="button"
                                 onClick={() => openPhotoPicker(item.id)}
                                 disabled={hasUploadingPhotos}
-                                className="border border-mist px-2 py-1 text-[11px] font-semibold text-ink disabled:opacity-50"
+                                className="booking-photo-action havenly-control border border-mist px-3 text-sm font-semibold text-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                               >
                                 {t("replace")}
                               </button>
@@ -3138,7 +3153,7 @@ export default function BookingWizard({
                                 type="button"
                                 onClick={() => removeRepairPhoto(item.id)}
                                 disabled={hasUploadingPhotos}
-                                className="border border-mist px-2 py-1 text-[11px] font-semibold text-ink disabled:opacity-50"
+                                className="booking-photo-action havenly-control border border-mist px-3 text-sm font-semibold text-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                               >
                                 {t("remove")}
                               </button>
@@ -3174,7 +3189,7 @@ export default function BookingWizard({
                     {t("preferredTime")}
                   </p>
                   <div
-                    className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-4"
+                    className="booking-time-slot-grid grid max-h-64 grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:max-h-56 sm:grid-cols-4"
                     role="group"
                     aria-labelledby="preferred-time-label"
                   >
@@ -3191,7 +3206,7 @@ export default function BookingWizard({
                               ? t("timeSelected", { slot })
                               : t("timeOption", { slot })
                           }
-                          className={`havenly-control border px-2 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                          className={`booking-time-slot havenly-control border px-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                             active
                               ? "border-olive bg-olive text-white shadow-sm ring-2 ring-olive ring-offset-2 ring-offset-paper"
                               : "border-mist bg-white text-ink hover:border-olive"
@@ -3202,7 +3217,7 @@ export default function BookingWizard({
                       );
                     })}
                   </div>
-                  <p className="mt-2 text-xs text-muted" aria-live="polite">
+                  <p className="mt-2 text-sm text-muted" aria-live="polite">
                     {t("timeHint", { time: preferredTime })}
                   </p>
                 </div>
@@ -3382,10 +3397,10 @@ export default function BookingWizard({
                           ) : null}
                         </>
                       ) : null}
-                      <p className="text-xs text-muted">
+                      <p className="text-sm text-muted">
                         {t("cleaningV1CleanersNote")}
                       </p>
-                      <p className="text-xs text-muted">
+                      <p className="text-sm text-muted">
                         {t("cleaningV1ExtrasConfirmNote")}
                       </p>
                     </div>
@@ -3505,7 +3520,7 @@ export default function BookingWizard({
                   <p className="mb-2 text-xs font-medium tracking-[0.14em] text-muted uppercase">
                     {t("securityTitle")}
                   </p>
-                  <p className="mb-2 text-xs text-muted">{t("securityHint")}</p>
+                  <p className="mb-2 text-sm text-muted">{t("securityHint")}</p>
                   <TurnstileWidget
                     key={turnstileKey}
                     onToken={setTurnstileToken}

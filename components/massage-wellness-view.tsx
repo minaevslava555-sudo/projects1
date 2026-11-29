@@ -138,12 +138,12 @@ export default function MassageWellnessView({
                     <div
                       className={`pointer-events-none absolute inset-0 ${
                         isSignature
-                          ? "bg-gradient-to-t from-olive-deep/75 via-olive/20 to-transparent"
-                          : "bg-gradient-to-t from-ink/35 via-transparent to-transparent"
+                          ? "bg-gradient-to-t from-olive-deep/80 via-olive/25 to-olive-deep/25"
+                          : "bg-gradient-to-t from-ink/40 via-transparent to-transparent"
                       }`}
                     />
                     {isSignature ? (
-                      <p className="absolute top-4 left-4 rounded-[6px] bg-olive-deep/60 px-2.5 py-1 text-[0.65rem] font-medium tracking-[0.22em] text-gold uppercase shadow-[0_1px_8px_rgba(27,37,33,0.28)]">
+                      <p className="absolute top-4 left-4 rounded-[6px] bg-olive-deep/75 px-2.5 py-1.5 text-xs font-medium tracking-[0.18em] text-gold uppercase shadow-[0_1px_8px_rgba(27,37,33,0.28)]">
                         {t("signatureEyebrow")}
                       </p>
                     ) : null}
@@ -165,7 +165,7 @@ export default function MassageWellnessView({
                     </h4>
                     <p
                       className={`mt-2 text-sm leading-relaxed ${
-                        isSignature ? "text-paper/80" : "text-muted"
+                        isSignature ? "text-on-dark-muted" : "text-muted"
                       }`}
                     >
                       {t(`tariffs.${tariffId}.short`)}
@@ -188,7 +188,7 @@ export default function MassageWellnessView({
                             key={minutes}
                             type="button"
                             onClick={() => setTargetedMinutes(minutes)}
-                            className={`havenly-control flex-1 border px-3 py-2 text-sm font-medium transition ${
+                            className={`havenly-control min-h-11 flex-1 border px-3 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                               targetedMinutes === minutes
                                 ? "border-olive bg-olive/10 text-ink"
                                 : "border-mist bg-white text-ink hover:border-olive/50"
@@ -201,7 +201,7 @@ export default function MassageWellnessView({
                     ) : null}
 
                     {isSignature ? (
-                      <p className="mt-3 text-xs leading-relaxed text-paper/70">
+                      <p className="mt-3 text-sm leading-relaxed text-on-dark-muted">
                         {t("includedDevices")}
                       </p>
                     ) : null}
@@ -209,7 +209,7 @@ export default function MassageWellnessView({
                     <button
                       type="button"
                       onClick={() => onBook(tariffId)}
-                      className={`havenly-control mt-5 inline-flex w-fit px-5 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                      className={`havenly-control mt-5 inline-flex min-h-11 w-fit items-center px-5 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                         isSignature
                           ? "bg-sand text-olive hover:bg-paper"
                           : "bg-olive text-white hover:bg-olive-deep"

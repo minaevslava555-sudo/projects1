@@ -372,7 +372,7 @@ export default function WellnessEquipmentModal({
 
                 <div className="space-y-5 px-5 py-5 sm:px-7 sm:py-7">
                   <div className="pr-10">
-                    <p className="text-[0.65rem] font-medium tracking-[0.24em] text-gold uppercase">
+                    <p className="text-xs font-medium tracking-[0.18em] text-gold uppercase">
                       {t("eyebrow")}
                     </p>
                     <h3
@@ -428,7 +428,7 @@ export default function WellnessEquipmentModal({
                     <h4 className="text-sm font-semibold tracking-wide text-olive">
                       {t("safetyHeading")}
                     </h4>
-                    <p className="mt-2 text-xs leading-relaxed text-muted sm:text-sm">
+                    <p className="mt-2 text-sm leading-relaxed text-muted">
                       {t(`items.${equipmentId}.limitations`)}
                     </p>
                   </div>

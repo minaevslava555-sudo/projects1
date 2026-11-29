@@ -34,7 +34,7 @@ export default function LanguageSwitcher({
 
   const baseBtn =
     tone === "onDark"
-      ? "border-white/30 text-white/75 hover:border-white/55 hover:text-white"
+      ? "border-white/40 text-white/90 hover:border-white/65 hover:text-white"
       : "border-mist text-muted hover:border-olive hover:text-ink";
   const activeBtn =
     tone === "onDark"
@@ -53,7 +53,7 @@ export default function LanguageSwitcher({
         aria-pressed={active === "en"}
         aria-label={t("switchToEn")}
         onClick={() => select("en")}
-        className={`min-w-9 px-2 py-1.5 text-xs font-semibold tracking-[0.12em] transition disabled:opacity-60 ${
+        className={`inline-flex min-h-11 min-w-11 items-center justify-center px-2.5 text-sm font-semibold tracking-[0.1em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60 ${
           active === "en" ? activeBtn : baseBtn
         } border`}
       >
@@ -65,7 +65,7 @@ export default function LanguageSwitcher({
         aria-pressed={active === "pt-PT"}
         aria-label={t("switchToPt")}
         onClick={() => select("pt-PT")}
-        className={`min-w-9 px-2 py-1.5 text-xs font-semibold tracking-[0.12em] transition disabled:opacity-60 ${
+        className={`inline-flex min-h-11 min-w-11 items-center justify-center px-2.5 text-sm font-semibold tracking-[0.1em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60 ${
           active === "pt-PT" ? activeBtn : baseBtn
         } border`}
       >
