@@ -9,6 +9,7 @@ import LanguageSwitcher from "@/components/language-switcher";
 import ServiceDetailView from "@/components/service-detail-view";
 import { type MassageCategoryId } from "@/lib/massage-catalog";
 import { type MassageV1TariffId } from "@/lib/massage-wellness-catalog";
+import { isPublicDemoClient } from "@/lib/public-demo";
 import { type ServiceValue } from "@/lib/service-hotspots";
 import { useTranslations } from "next-intl";
 import {
@@ -381,15 +382,24 @@ export default function Home() {
                     >
                       {t("Hero.bookService")}
                     </button>
-                    <a
-                      href="https://wa.me/351920024478"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={t("Hero.whatsAppAria")}
-                      className="hero-secondary-cta inline-flex items-center justify-center border border-sand/80 bg-sand px-6 py-3.5 text-sm font-semibold text-olive transition hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:text-base"
-                    >
-                      {t("Hero.whatsApp")}
-                    </a>
+                    {whatsAppHref ? (
+                      <a
+                        href={whatsAppHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={t("Hero.whatsAppAria")}
+                        className="hero-secondary-cta inline-flex items-center justify-center border border-sand/80 bg-sand px-6 py-3.5 text-sm font-semibold text-olive transition hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:text-base"
+                      >
+                        {t("Hero.whatsApp")}
+                      </a>
+                    ) : (
+                      <span
+                        aria-disabled="true"
+                        className="hero-secondary-cta inline-flex items-center justify-center border border-sand/60 bg-sand/80 px-6 py-3.5 text-sm font-semibold text-olive/70 sm:text-base"
+                      >
+                        {t("Demo.contactDisabled")}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -731,15 +741,19 @@ export default function Home() {
                   </button>
                   <p className="mt-6 text-sm text-muted">
                     {t("Cta.orWhatsApp")}{" "}
-                    <a
-                      href="https://wa.me/351920024478"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={t("Hero.whatsAppAria")}
-                      className="font-medium text-olive underline-offset-4 hover:underline"
-                    >
-                      {t("Hero.whatsApp")}
-                    </a>
+                    {whatsAppHref ? (
+                      <a
+                        href={whatsAppHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={t("Hero.whatsAppAria")}
+                        className="font-medium text-olive underline-offset-4 hover:underline"
+                      >
+                        {t("Hero.whatsApp")}
+                      </a>
+                    ) : (
+                      <span className="font-medium text-olive/70">{t("Demo.contactDisabled")}</span>
+                    )}
                   </p>
                 </Reveal>
               </div>
@@ -793,15 +807,28 @@ export default function Home() {
     );
   }
 
+  const isPublicDemo = isPublicDemoClient();
+  const whatsAppHref = isPublicDemo ? null : "https://wa.me/351920024478";
+
   return (
     <div className="havenly-landing min-h-svh bg-paper font-sans text-ink antialiased">
+      {isPublicDemo ? (
+        <div
+          role="status"
+          className="fixed inset-x-0 top-0 z-50 border-b border-gold/35 bg-olive-deep/95 px-5 py-2 text-center backdrop-blur-sm sm:px-8"
+        >
+          <p className="text-[0.7rem] font-medium leading-snug tracking-[0.06em] text-sand sm:text-xs sm:tracking-[0.1em]">
+            {t("Demo.banner")}
+          </p>
+        </div>
+      ) : null}
       <header
         ref={headerRef}
         className={`z-30 ${
           headerOnHero
             ? "absolute inset-x-0 top-0"
             : "relative border-b border-mist bg-olive-deep"
-        }`}
+        } ${isPublicDemo ? "pt-9 sm:pt-10" : ""}`}
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8 lg:px-10">
           <button
@@ -872,16 +899,25 @@ export default function Home() {
                   {t(`Nav.${link.key}`)}
                 </button>
               ))}
-              <a
-                href="https://wa.me/351920024478"
-                target="_blank"
-                rel="noopener noreferrer"
-                tabIndex={navOpen ? 0 : -1}
-                aria-label={t("Hero.whatsAppAria")}
-                className="mobile-nav-item mt-1.5 min-h-11 px-3 py-2.5 text-left text-base font-medium text-on-photo-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-              >
-                {t("Hero.whatsApp")}
-              </a>
+              {whatsAppHref ? (
+                <a
+                  href={whatsAppHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  tabIndex={navOpen ? 0 : -1}
+                  aria-label={t("Hero.whatsAppAria")}
+                  className="mobile-nav-item mt-1.5 min-h-11 px-3 py-2.5 text-left text-base font-medium text-on-photo-muted hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                >
+                  {t("Hero.whatsApp")}
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="mobile-nav-item mt-1.5 min-h-11 px-3 py-2.5 text-left text-base font-medium text-on-photo-muted/70"
+                >
+                  {t("Demo.contactDisabled")}
+                </span>
+              )}
               <button
                 type="button"
                 tabIndex={navOpen ? 0 : -1}
@@ -979,15 +1015,21 @@ export default function Home() {
               {t("Footer.coverage")}
             </p>
             <p className="mt-4 text-sm leading-relaxed text-on-dark-muted">{t("Footer.cities")}</p>
-            <a
-              href="https://wa.me/351920024478"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("Hero.whatsAppAria")}
-              className="mt-5 inline-flex text-lg font-semibold text-white transition hover:text-sand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-            >
-              {t("Hero.whatsApp")}
-            </a>
+            {whatsAppHref ? (
+              <a
+                href={whatsAppHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t("Hero.whatsAppAria")}
+                className="mt-5 inline-flex text-lg font-semibold text-white transition hover:text-sand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+              >
+                {t("Hero.whatsApp")}
+              </a>
+            ) : (
+              <span className="mt-5 inline-flex text-lg font-semibold text-on-dark-muted/70">
+                {t("Demo.contactDisabled")}
+              </span>
+            )}
           </div>
         </div>
       </footer>

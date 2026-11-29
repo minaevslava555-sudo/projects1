@@ -11,6 +11,7 @@ import {
   readBookingAttempt,
   writeBookingAttempt,
 } from "@/lib/booking-attempt";
+import { isPublicDemoClient } from "@/lib/public-demo";
 import {
   CLEANING_V1_ADDON_KEYS,
   CLEANING_V1_ADDON_MINUTES,
@@ -213,6 +214,12 @@ function resolveBookingFocusTarget(
 }
 
 type StepId = "configure" | "schedule" | "address" | "contact" | "review";
+type DemoRepairOptionId =
+  | "furniture-assembly"
+  | "minor-plumbing-repair"
+  | "door-or-handle-repair"
+  | "wall-mounting"
+  | "other-small-repairs";
 
 type RepairPhotoStatus = "uploading" | "uploaded" | "failed";
 
@@ -283,7 +290,24 @@ function revokePreview(url: string | undefined) {
   if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
 }
 
-const STEPS: StepId[] = ["configure", "schedule", "address", "contact", "review"];
+const FULL_STEPS: StepId[] = [
+  "configure",
+  "schedule",
+  "address",
+  "contact",
+  "review",
+];
+/** Safe Public DEMO: no address/contact/PII steps. */
+const DEMO_STEPS: StepId[] = ["configure", "schedule", "review"];
+const IS_PUBLIC_DEMO = isPublicDemoClient();
+const STEPS: StepId[] = IS_PUBLIC_DEMO ? DEMO_STEPS : FULL_STEPS;
+const DEMO_REPAIR_OPTIONS: DemoRepairOptionId[] = [
+  "furniture-assembly",
+  "minor-plumbing-repair",
+  "door-or-handle-repair",
+  "wall-mounting",
+  "other-small-repairs",
+];
 const SERVICES: BookingService[] = ["cleaning", "repair", "massage"];
 const TIME_SLOTS = buildTimeSlots();
 
@@ -485,13 +509,16 @@ export default function BookingWizard({
   const [draftId, setDraftId] = useState<string | null>(null);
   const [draftToken, setDraftToken] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => {
+    if (IS_PUBLIC_DEMO) return crypto.randomUUID();
     const pending = readBookingAttempt();
     return pending?.idempotencyKey ?? crypto.randomUUID();
   });
-  const [hasUnresolvedAttempt, setHasUnresolvedAttempt] = useState(
-    () => readBookingAttempt() != null,
-  );
+  const [hasUnresolvedAttempt, setHasUnresolvedAttempt] = useState(() => {
+    if (IS_PUBLIC_DEMO) return false;
+    return readBookingAttempt() != null;
+  });
   const [estimateNeedsConfirm, setEstimateNeedsConfirm] = useState(() => {
+    if (IS_PUBLIC_DEMO) return false;
     const pending = readBookingAttempt();
     if (pending == null) return false;
     if (
@@ -574,7 +601,9 @@ export default function BookingWizard({
   const isMassageV1Booking =
     MASSAGE_V1_UI_ENABLED && service === "massage";
   const isMassageV1PreviewOnly =
-    isMassageV1Booking && !MASSAGE_V1_ORDERS_CLIENT_ENABLED;
+    !IS_PUBLIC_DEMO &&
+    isMassageV1Booking &&
+    !MASSAGE_V1_ORDERS_CLIENT_ENABLED;
   const isPremiumTariff = massageTariffId === "premium-wellness-120";
 
   const massageV1Estimate = useMemo(() => {
@@ -677,7 +706,9 @@ export default function BookingWizard({
   const isCleaningV1Booking =
     CLEANING_V1_BOOKING_ENABLED && service === "cleaning";
   const isCleaningV1PreviewOnly =
-    isCleaningV1Booking && !CLEANING_V1_ORDERS_CLIENT_ENABLED;
+    !IS_PUBLIC_DEMO &&
+    isCleaningV1Booking &&
+    !CLEANING_V1_ORDERS_CLIENT_ENABLED;
   const cleaningV1ConfigReady =
     cleaningV1Estimate?.status === "fixed" ||
     cleaningV1Estimate?.status === "quote";
@@ -1175,7 +1206,7 @@ export default function BookingWizard({
   }
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || IS_PUBLIC_DEMO) return;
     let cancelled = false;
     (async () => {
       try {
@@ -1440,20 +1471,26 @@ export default function BookingWizard({
       }
     }
 
-    if (service === "repair" && hasFailedPhotos) {
-      setErrorCode("fixFailedPhotos");
-      navigateToStep(STEPS.indexOf("configure"));
-      return;
-    }
+    if (!IS_PUBLIC_DEMO) {
+      if (service === "repair" && hasFailedPhotos) {
+        setErrorCode("fixFailedPhotos");
+        navigateToStep(STEPS.indexOf("configure"));
+        return;
+      }
 
-    if (service === "repair" && uploadedPhotoCount === 0 && !allowWithoutPhotos) {
-      setErrorCode("photosOrConfirm");
-      return;
-    }
+      if (
+        service === "repair" &&
+        uploadedPhotoCount === 0 &&
+        !allowWithoutPhotos
+      ) {
+        setErrorCode("photosOrConfirm");
+        return;
+      }
 
-    if (!turnstileToken) {
-      setErrorCode("turnstileRequired");
-      return;
+      if (!turnstileToken) {
+        setErrorCode("turnstileRequired");
+        return;
+      }
     }
 
     if (isCleaningV1Booking) {
@@ -1489,6 +1526,17 @@ export default function BookingWizard({
     submittingRef.current = true;
     setSending(true);
     clearError();
+
+    // Safe Public DEMO: local success only — no draft, Turnstile, storage, or API.
+    if (IS_PUBLIC_DEMO) {
+      try {
+        setSuccessRef(`DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
+      } finally {
+        submittingRef.current = false;
+        setSending(false);
+      }
+      return;
+    }
 
     try {
       const massageCategoryValue =
@@ -1919,45 +1967,71 @@ export default function BookingWizard({
         >
         {successRef ? (
           <div className="space-y-4 px-5 py-8 text-center sm:px-6">
-            <p className="text-[0.8125rem] font-medium tracking-[0.16em] text-gold uppercase">
-              {t("successEyebrow")}
-            </p>
-            <p className="font-display text-3xl font-medium text-ink">{t("thankYou")}</p>
-            <p className="text-sm leading-relaxed text-muted">
-              {t.rich("successBody", {
-                orderRef: successRef,
-                ref: (chunks) => (
-                  <span className="font-semibold text-olive">{chunks}</span>
-                ),
-              })}
-            </p>
-            {service === "repair" ||
-            (isCleaningV1Booking && cleaningV1Estimate?.status === "quote") ? (
-              <p className="text-sm text-muted">
-                {service === "repair"
-                  ? t("successRepairNote")
-                  : t("successCleaningV1QuoteNote")}
-              </p>
+            {IS_PUBLIC_DEMO ? (
+              <>
+                <p className="text-[0.8125rem] font-medium tracking-[0.16em] text-gold uppercase">
+                  {t("demoSuccessEyebrow")}
+                </p>
+                <p className="font-display text-3xl font-medium text-ink">
+                  {t("demoThankYou")}
+                </p>
+                <p className="text-sm leading-relaxed text-muted">
+                  {t("demoSuccessBody")}
+                </p>
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="havenly-control w-full bg-olive px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-olive-deep"
+                >
+                  {t("demoExploreAnother")}
+                </button>
+              </>
             ) : (
-              <p className="text-sm text-muted">
-                {t("successEstimatedTotal", {
-                  total: formatEuro(
-                    isCleaningV1Booking &&
-                      cleaningV1Estimate?.status === "fixed" &&
-                      cleaningV1Estimate.result.customerPriceEuro != null
-                      ? cleaningV1Estimate.result.customerPriceEuro
-                      : (total ?? 0),
-                  ),
-                })}
-              </p>
+              <>
+                <p className="text-[0.8125rem] font-medium tracking-[0.16em] text-gold uppercase">
+                  {t("successEyebrow")}
+                </p>
+                <p className="font-display text-3xl font-medium text-ink">
+                  {t("thankYou")}
+                </p>
+                <p className="text-sm leading-relaxed text-muted">
+                  {t.rich("successBody", {
+                    orderRef: successRef,
+                    ref: (chunks) => (
+                      <span className="font-semibold text-olive">{chunks}</span>
+                    ),
+                  })}
+                </p>
+                {service === "repair" ||
+                (isCleaningV1Booking &&
+                  cleaningV1Estimate?.status === "quote") ? (
+                  <p className="text-sm text-muted">
+                    {service === "repair"
+                      ? t("successRepairNote")
+                      : t("successCleaningV1QuoteNote")}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted">
+                    {t("successEstimatedTotal", {
+                      total: formatEuro(
+                        isCleaningV1Booking &&
+                          cleaningV1Estimate?.status === "fixed" &&
+                          cleaningV1Estimate.result.customerPriceEuro != null
+                          ? cleaningV1Estimate.result.customerPriceEuro
+                          : (total ?? 0),
+                      ),
+                    })}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="havenly-control w-full bg-olive px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-olive-deep"
+                >
+                  {t("close")}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={requestClose}
-              className="havenly-control w-full bg-olive px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-olive-deep"
-            >
-              {t("close")}
-            </button>
           </div>
         ) : (
           <form className="space-y-6 px-5 py-5 sm:px-6 sm:py-6" noValidate onSubmit={onSubmit}>
@@ -3056,16 +3130,52 @@ export default function BookingWizard({
             {step === "configure" && service === "repair" ? (
               <div className="space-y-4">
                 <Field id="repair-problem" label={t("problemLabel")}>
-                  <textarea
-                    id="repair-problem"
-                    rows={5}
-                    maxLength={2000}
-                    value={problemDescription}
-                    onChange={(event) => setProblemDescription(event.target.value)}
-                    placeholder={t("problemPlaceholder")}
-                    className={inputClass}
-                  />
+                  {IS_PUBLIC_DEMO ? (
+                    <div className="space-y-2">
+                      <p className="text-sm text-muted">{t("demoRepairChoiceHint")}</p>
+                      <div className="grid gap-2">
+                        {DEMO_REPAIR_OPTIONS.map((optionId) => {
+                          const label = t(`demoRepairOptions.${optionId}`);
+                          const selected = problemDescription === label;
+                          return (
+                            <button
+                              key={optionId}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => {
+                                setProblemDescription(label);
+                                clearError();
+                              }}
+                              className={`havenly-control px-4 py-3 text-left text-sm font-semibold transition ${
+                                selected
+                                  ? "border border-olive bg-olive/10 text-ink"
+                                  : "border border-mist bg-white text-ink hover:border-olive"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <textarea
+                      id="repair-problem"
+                      rows={5}
+                      maxLength={2000}
+                      value={problemDescription}
+                      onChange={(event) => setProblemDescription(event.target.value)}
+                      placeholder={t("problemPlaceholder")}
+                      className={inputClass}
+                    />
+                  )}
                 </Field>
+                {IS_PUBLIC_DEMO ? (
+                  <p className="text-sm leading-relaxed text-muted" role="note">
+                    {t("demoRepairPiiWarning")}
+                  </p>
+                ) : null}
+                {!IS_PUBLIC_DEMO ? (
                 <div>
                   <p className="mb-2 text-sm font-medium text-ink">{t("photosLabel")}</p>
                   <p className="mb-2 text-sm text-muted">{t("photosHint")}</p>
@@ -3169,6 +3279,7 @@ export default function BookingWizard({
                     {t("confirmedOnServer", { count: uploadedPhotoCount })}
                   </p>
                 </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -3473,34 +3584,50 @@ export default function BookingWizard({
                   ) : null}
                   {service === "repair" ? (
                     <div className="mt-2 space-y-2">
-                      <p>{t("repairSummary", { count: uploadedPhotoCount })}</p>
-                      {hasFailedPhotos ? (
-                        <p className="text-danger">
-                          {t("photosFailedReview", { count: failedPhotoCount })}
-                        </p>
-                      ) : null}
-                      {uploadedPhotoCount === 0 ? (
-                        <label className="flex items-start gap-2 text-ink">
-                          <input
-                            type="checkbox"
-                            className="mt-1"
-                            checked={allowWithoutPhotos}
-                            onChange={(event) =>
-                              setAllowWithoutPhotos(event.target.checked)
-                            }
-                          />
-                          <span>{t("sendWithoutPhotos")}</span>
-                        </label>
-                      ) : null}
+                      {IS_PUBLIC_DEMO ? (
+                        <p>{t("demoRepairSummary")}</p>
+                      ) : (
+                        <>
+                          <p>
+                            {t("repairSummary", { count: uploadedPhotoCount })}
+                          </p>
+                          {hasFailedPhotos ? (
+                            <p className="text-danger">
+                              {t("photosFailedReview", {
+                                count: failedPhotoCount,
+                              })}
+                            </p>
+                          ) : null}
+                          {uploadedPhotoCount === 0 ? (
+                            <label className="flex items-start gap-2 text-ink">
+                              <input
+                                type="checkbox"
+                                className="mt-1"
+                                checked={allowWithoutPhotos}
+                                onChange={(event) =>
+                                  setAllowWithoutPhotos(event.target.checked)
+                                }
+                              />
+                              <span>{t("sendWithoutPhotos")}</span>
+                            </label>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   ) : null}
                   <p className="mt-2">{t("atTime", { date, time: preferredTime })}</p>
-                  <p className="mt-1">
-                    {[streetAddress, apartmentFloor, city].filter(Boolean).join(", ")}
-                  </p>
-                  <p className="mt-1">
-                    {name} · {phone}
-                  </p>
+                  {!IS_PUBLIC_DEMO ? (
+                    <>
+                      <p className="mt-1">
+                        {[streetAddress, apartmentFloor, city]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </p>
+                      <p className="mt-1">
+                        {name} · {phone}
+                      </p>
+                    </>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -3515,7 +3642,7 @@ export default function BookingWizard({
             ) : null}
 
             <div className="sticky bottom-0 -mx-5 mt-2 border-t border-mist bg-paper/95 px-5 py-4 backdrop-blur sm:-mx-6 sm:px-6">
-              {step === "review" && !successRef ? (
+              {step === "review" && !successRef && !IS_PUBLIC_DEMO ? (
                 <div className="mb-3">
                   <p className="mb-2 text-xs font-medium tracking-[0.14em] text-muted uppercase">
                     {t("securityTitle")}
@@ -3564,8 +3691,11 @@ export default function BookingWizard({
                       hasUploadingPhotos ||
                       isCleaningV1PreviewOnly ||
                       isMassageV1PreviewOnly ||
-                      (service === "repair" && hasFailedPhotos) ||
-                      (service === "repair" &&
+                      (!IS_PUBLIC_DEMO &&
+                        service === "repair" &&
+                        hasFailedPhotos) ||
+                      (!IS_PUBLIC_DEMO &&
+                        service === "repair" &&
                         uploadedPhotoCount === 0 &&
                         !allowWithoutPhotos)
                     }

@@ -208,3 +208,51 @@ test("shouldHandleTelegramUpdates allows Production and local only", () => {
     false,
   );
 });
+
+test("DEMO local dual flags deny Telegram even with fake token (no network)", () => {
+  const demoLocal = env({
+    TOKEN_TELEGRAM: "tok-fake-demo-local",
+    HAVENLY_PUBLIC_DEMO: "1",
+    NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO: "1",
+  });
+  // Credentials make mode invalid — still must block all side effects.
+  assert.equal(shouldRegisterTelegramWebhook(demoLocal), false);
+  assert.equal(shouldStartTelegramPolling(demoLocal), false);
+  assert.equal(shouldHandleTelegramUpdates(demoLocal), false);
+
+  const demoVacuum = env({
+    HAVENLY_PUBLIC_DEMO: "1",
+    NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO: "1",
+  });
+  assert.equal(shouldRegisterTelegramWebhook(demoVacuum), false);
+  assert.equal(shouldStartTelegramPolling(demoVacuum), false);
+  assert.equal(shouldHandleTelegramUpdates(demoVacuum), false);
+});
+
+test("DEMO + VERCEL_ENV=production + fake token denies register/handle/poll", () => {
+  const demoProd = env({
+    TOKEN_TELEGRAM: "tok-fake-demo-prod",
+    VERCEL: "1",
+    VERCEL_ENV: "production",
+    VERCEL_PROJECT_ID: "prj_havenly_demo_test_001",
+    HAVENLY_PUBLIC_DEMO: "1",
+    NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO: "1",
+    HAVENLY_DEMO_PROJECT_ID: "prj_havenly_demo_test_001",
+  });
+  // Token present ⇒ invalid credentials, but Telegram must still be denied.
+  assert.equal(shouldRegisterTelegramWebhook(demoProd), false);
+  assert.equal(shouldStartTelegramPolling(demoProd), false);
+  assert.equal(shouldHandleTelegramUpdates(demoProd), false);
+});
+
+test("invalid flag mismatch denies Telegram regardless of VERCEL_ENV", () => {
+  const mismatch = env({
+    TOKEN_TELEGRAM: "tok-fake-mismatch",
+    VERCEL: "1",
+    VERCEL_ENV: "production",
+    HAVENLY_PUBLIC_DEMO: "1",
+  });
+  assert.equal(shouldRegisterTelegramWebhook(mismatch), false);
+  assert.equal(shouldStartTelegramPolling(mismatch), false);
+  assert.equal(shouldHandleTelegramUpdates(mismatch), false);
+});

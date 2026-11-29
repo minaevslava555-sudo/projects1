@@ -17,6 +17,10 @@ const ENV_KEYS = [
   "VERCEL_ENV",
   "VERCEL_URL",
   "VERCEL_PROJECT_PRODUCTION_URL",
+  "VERCEL_PROJECT_ID",
+  "HAVENLY_PUBLIC_DEMO",
+  "NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO",
+  "HAVENLY_DEMO_PROJECT_ID",
 ] as const;
 
 type EnvKey = (typeof ENV_KEYS)[number];
@@ -481,6 +485,54 @@ test("sendTelegramMessage: local non-Vercel sends via stubbed fetch", async () =
 
     await sendTelegramMessage(42, "hello");
     assert.ok(probe.calls.some((u) => u.includes("/sendMessage")));
+  } finally {
+    probe.restore();
+    restoreEnv(snap);
+  }
+});
+
+test("DEMO + VERCEL_ENV=production: startTelegramChannel never hits Telegram (fake token)", async () => {
+  const snap = snapshotEnv();
+  const probe = installTelegramFetchProbe();
+  try {
+    clearEnv();
+    // Fake credentials only — network stubbed. Mode is invalid (token present)
+    // but integrations must still be blocked regardless of VERCEL_ENV.
+    process.env.TOKEN_TELEGRAM = "tok-fake-demo-channel";
+    process.env.VERCEL = "1";
+    process.env.VERCEL_ENV = "production";
+    process.env.VERCEL_PROJECT_ID = "prj_havenly_demo_test_001";
+    process.env.HAVENLY_PUBLIC_DEMO = "1";
+    process.env.NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO = "1";
+    process.env.HAVENLY_DEMO_PROJECT_ID = "prj_havenly_demo_test_001";
+    process.env.TELEGRAM_WEBHOOK_URL = "https://demo.example";
+
+    await startTelegramChannel({
+      runBot: async () => {
+        throw new Error("DEMO must not start polling");
+      },
+    });
+    assert.deepEqual(probe.calls, []);
+  } finally {
+    probe.restore();
+    restoreEnv(snap);
+  }
+});
+
+test("DEMO vacuum local: startTelegramChannel is a no-op", async () => {
+  const snap = snapshotEnv();
+  const probe = installTelegramFetchProbe();
+  try {
+    clearEnv();
+    process.env.HAVENLY_PUBLIC_DEMO = "1";
+    process.env.NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO = "1";
+
+    await startTelegramChannel({
+      runBot: async () => {
+        throw new Error("DEMO must not start polling");
+      },
+    });
+    assert.deepEqual(probe.calls, []);
   } finally {
     probe.restore();
     restoreEnv(snap);

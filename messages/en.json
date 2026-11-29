@@ -193,9 +193,27 @@
     "coverage": "Coverage Area",
     "cities": "Faro, Loulé, Quarteira, Vilamoura, Almancil, Albufeira"
   },
+  "Demo": {
+    "banner": "Demonstration mode — explore services and estimates. No real bookings, payments, or personal data are processed.",
+    "contactDisabled": "Contact disabled in DEMO"
+  },
   "BookingWizard": {
     "eyebrow": "Premium booking",
     "close": "Close",
+    "demoSuccessEyebrow": "Demonstration",
+    "demoThankYou": "Demo booking completed",
+    "demoSuccessBody": "Thank you for exploring HAVENLY. This is a demonstration only. No real booking has been made.",
+    "demoExploreAnother": "Explore another service",
+    "demoRepairPiiWarning": "Do not enter personal data in the description. This demo does not store or send your request.",
+    "demoRepairChoiceHint": "Choose a sample repair scenario for demonstration:",
+    "demoRepairOptions": {
+      "furniture-assembly": "Furniture assembly",
+      "minor-plumbing-repair": "Minor plumbing repair",
+      "door-or-handle-repair": "Door or handle repair",
+      "wall-mounting": "Wall mounting",
+      "other-small-repairs": "Other small repairs"
+    },
+    "demoRepairSummary": "Quote request (demonstration — photos not collected)",
     "stepOf": "Step {current} of {total} · {label}",
     "steps": {
       "configure": "Service details",
