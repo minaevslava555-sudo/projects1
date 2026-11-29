@@ -4,6 +4,7 @@ import "./havenly.css";
 
 import BookingWizard from "@/components/booking-wizard";
 import { readBookingAttempt } from "@/lib/booking-attempt";
+import HeroSlideshow from "@/components/hero-slideshow";
 import LanguageSwitcher from "@/components/language-switcher";
 import ServiceDetailView from "@/components/service-detail-view";
 import { type MassageCategoryId } from "@/lib/massage-catalog";
@@ -25,10 +26,9 @@ type MassageFocusTab = "Back" | "Legs" | "Face";
 
 /**
  * Brand landing media — files live in `public/images/`.
- * Drop future HAVENLY photography over the same filenames; no code change needed.
+ * Hero slideshow frames live in `public/images/hero/` (see HeroSlideshow).
  */
 const LANDING_MEDIA = {
-  hero: "/images/hero.jpg",
   cleaning: "/images/service-cleaning.jpg",
   repair: "/images/service-repair.jpg",
   massage: "/images/service-massage.jpg",
@@ -114,8 +114,6 @@ export default function Home() {
   const activeServiceViewRef = useRef<ServiceValue | null>(null);
   const viewShellRef = useRef<HTMLDivElement>(null);
   const incomingLayerRef = useRef<HTMLDivElement>(null);
-  /** Soft-zoom hero only on the first home paint — avoids expansion on return. */
-  const heroZoomOnceRef = useRef(true);
 
   const serviceMeta = useMemo(
     () =>
@@ -353,29 +351,13 @@ export default function Home() {
     }, 50);
   }
 
-  const heroMediaClassName = heroZoomOnceRef.current
-    ? "animate-hero-media absolute inset-0 h-full w-full object-cover object-[58%_center] sm:object-center"
-    : "absolute inset-0 h-full w-full object-cover object-[58%_center] sm:object-center";
-
-  useEffect(() => {
-    if (!activeServiceView && heroZoomOnceRef.current) {
-      // Soft-zoom already applied on this mount; skip it on later home remounts.
-      heroZoomOnceRef.current = false;
-    }
-  }, [activeServiceView]);
-
   function renderHomeSections() {
     return (
       <>
             <section className="relative min-h-[82svh] overflow-hidden sm:min-h-[90svh] lg:min-h-[100svh]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={LANDING_MEDIA.hero}
-                alt={t("Hero.heroAlt")}
-                className={heroMediaClassName}
-              />
-              <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(43,32,18,0.28)_0%,rgba(27,37,33,0.4)_45%,rgba(27,37,33,0.9)_100%)]" />
-              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_80%,rgba(181,154,107,0.22)_0%,transparent_55%)]" />
+              <HeroSlideshow />
+              <div className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(180deg,rgba(43,32,18,0.28)_0%,rgba(27,37,33,0.4)_45%,rgba(27,37,33,0.9)_100%)]" />
+              <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_20%_80%,rgba(181,154,107,0.22)_0%,transparent_55%)]" />
 
               <div className="relative z-10 mx-auto flex min-h-[82svh] max-w-6xl flex-col justify-end px-5 pb-10 pt-24 sm:min-h-[90svh] sm:px-8 sm:pb-16 sm:pt-28 lg:min-h-[100svh] lg:justify-center lg:px-10 lg:pb-24 lg:pt-28">
                 <div className="animate-rise max-w-2xl">

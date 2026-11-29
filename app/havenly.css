@@ -321,6 +321,70 @@
     fade-in var(--motion-media) ease both;
 }
 
+/* Premium hero slideshow — stacked frames, crossfade only (copy/chrome stay put). */
+.havenly-landing .hero-slideshow {
+  z-index: 0;
+  overflow: hidden;
+  background-color: var(--color-olive-deep);
+}
+
+.havenly-landing .hero-slideshow-slide {
+  opacity: 0;
+  transition: opacity 1500ms ease;
+  will-change: opacity;
+}
+
+.havenly-landing .hero-slideshow-slide.is-active {
+  opacity: 1;
+}
+
+.havenly-landing .hero-slideshow-toggle {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  /* Above hero copy (z-10) and gradients; stays outside media stacking context. */
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  background: rgb(27 37 33 / 0.42);
+  color: var(--color-paper);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
+}
+
+.havenly-landing .hero-slideshow-toggle:hover {
+  background: rgb(27 37 33 / 0.58);
+  border-color: rgb(255 255 255 / 0.45);
+  color: #fff;
+}
+
+.havenly-landing .hero-slideshow-toggle:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+.havenly-landing .hero-slideshow-toggle-icon {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+@media (min-width: 640px) {
+  .havenly-landing .hero-slideshow-toggle {
+    right: 1.5rem;
+    bottom: 1.5rem;
+  }
+}
+
 .reveal {
   opacity: 0;
   transform: translateY(var(--motion-rise));
@@ -525,6 +589,10 @@
   .havenly-landing .animate-rise,
   .havenly-landing .animate-hero-media {
     animation: none;
+  }
+
+  .havenly-landing .hero-slideshow-slide {
+    transition: none;
   }
 
   .havenly-landing .reveal,
