@@ -194,6 +194,50 @@ catch {
   Write-CaseResult -Name 'parse pg_roles TSV for two stub roles' -Ok $false -Detail $_.Exception.Message
 }
 
+# Regression: PostgreSQL bool::text / || concatenation yields true/false (not only t/f).
+try {
+  $parsedFull = @(ConvertFrom-HavenlyPgRolesTsv -Text "anon|false|false|false|false|false|false`nauthenticated|false|false|false|false|false|false")
+  Write-CaseResult -Name 'parse pg_roles TSV true/false form (PG ::text)' -Ok (
+    (@($parsedFull).Length -eq 2) -and
+    ($parsedFull[0].RoleName -eq 'anon') -and
+    (-not $parsedFull[0].RolCanLogin) -and
+    (-not $parsedFull[0].RolSuper) -and
+    (-not $parsedFull[0].RolInherit) -and
+    ($parsedFull[1].RoleName -eq 'authenticated')
+  )
+}
+catch {
+  Write-CaseResult -Name 'parse pg_roles TSV true/false form (PG ::text)' -Ok $false -Detail $_.Exception.Message
+}
+
+try {
+  $mixed = @(ConvertFrom-HavenlyPgRolesTsv -Text 'anon|t|false|F|FALSE|f|True')
+  Write-CaseResult -Name 'parse pg_roles TSV mixed t/f and true/false' -Ok (
+    (@($mixed).Length -eq 1) -and
+    ($mixed[0].RolCanLogin -eq $true) -and
+    ($mixed[0].RolSuper -eq $false) -and
+    ($mixed[0].RolCreateDb -eq $false) -and
+    ($mixed[0].RolCreateRole -eq $false) -and
+    ($mixed[0].RolReplication -eq $false) -and
+    ($mixed[0].RolInherit -eq $true)
+  )
+}
+catch {
+  Write-CaseResult -Name 'parse pg_roles TSV mixed t/f and true/false' -Ok $false -Detail $_.Exception.Message
+}
+
+Assert-Throws -Name 'reject invalid pg bool yes' -MessageMustContain 'unexpected boolean' -Block {
+  [void](ConvertFrom-HavenlyPgBoolText -Value 'yes')
+}
+
+Assert-Throws -Name 'reject invalid pg bool 0' -MessageMustContain 'unexpected boolean' -Block {
+  [void](ConvertFrom-HavenlyPgBoolText -Value '0')
+}
+
+Assert-Throws -Name 'reject invalid boolean in pg_roles TSV' -MessageMustContain 'unexpected boolean' -Block {
+  [void](ConvertFrom-HavenlyPgRolesTsv -Text 'anon|false|no|false|false|false|false')
+}
+
 Write-Host ''
 Write-Host ("RESULT: {0} passed, {1} failed" -f $script:PassCount, $script:FailCount)
 if ($script:FailCount -gt 0) { exit 1 }

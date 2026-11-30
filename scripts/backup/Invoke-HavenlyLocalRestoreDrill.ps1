@@ -224,8 +224,15 @@ try {
   Write-Host 'Ensuring local stub roles anon/authenticated (NOLOGIN, no elevated privileges) ...'
   Assert-HavenlyLocalRoleOpsEndpoint -HostName $HostName -Port $Port
 
+  # Use CASE … 't'/'f' so output is stable; parser also accepts true/false from ::text casts.
   $roleQuery = @'
-SELECT rolname || '|' || rolcanlogin || '|' || rolsuper || '|' || rolcreatedb || '|' || rolcreaterole || '|' || rolreplication || '|' || rolinherit
+SELECT rolname
+  || '|' || CASE WHEN rolcanlogin THEN 't' ELSE 'f' END
+  || '|' || CASE WHEN rolsuper THEN 't' ELSE 'f' END
+  || '|' || CASE WHEN rolcreatedb THEN 't' ELSE 'f' END
+  || '|' || CASE WHEN rolcreaterole THEN 't' ELSE 'f' END
+  || '|' || CASE WHEN rolreplication THEN 't' ELSE 'f' END
+  || '|' || CASE WHEN rolinherit THEN 't' ELSE 'f' END
 FROM pg_roles
 WHERE rolname IN ('anon', 'authenticated')
 ORDER BY 1;

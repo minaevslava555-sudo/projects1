@@ -152,11 +152,36 @@ Refusing to ALTER it automatically. Fix or rename that role manually, then retry
   }
 }
 
+function ConvertFrom-HavenlyPgBoolText {
+  <#
+  .SYNOPSIS
+    Parse PostgreSQL boolean text from psql/SQL casts.
+    Accepts t/f and true/false (any case). Rejects all other values.
+  .NOTES
+    Selecting a bool column in psql -t often yields t/f.
+    Casting bool via || / ::text yields true/false (PostgreSQL default).
+  #>
+  param(
+    [Parameter(Mandatory = $true)]
+    [AllowEmptyString()]
+    [string] $Value
+  )
+
+  $v = $Value.Trim()
+  switch -Regex ($v) {
+    '^(?i:t|true)$' { return $true }
+    '^(?i:f|false)$' { return $false }
+    default {
+      throw "FAIL: unexpected boolean '$Value' in pg_roles row"
+    }
+  }
+}
+
 function ConvertFrom-HavenlyPgRolesTsv {
   <#
   .SYNOPSIS
     Parse psql -tAc rows: rolname|rolcanlogin|rolsuper|rolcreatedb|rolcreaterole|rolreplication|rolinherit
-    Booleans as t/f.
+    Booleans: t/f or true/false (see ConvertFrom-HavenlyPgBoolText).
   #>
   param(
     [AllowEmptyString()]
@@ -171,20 +196,14 @@ function ConvertFrom-HavenlyPgRolesTsv {
     if (@($parts).Length -ne 7) {
       throw "FAIL: unexpected pg_roles row format: $trim"
     }
-    $toBool = {
-      param($v)
-      if ($v -eq 't') { return $true }
-      if ($v -eq 'f') { return $false }
-      throw "FAIL: unexpected boolean '$v' in pg_roles row"
-    }
     $rows += @{
       RoleName       = $parts[0]
-      RolCanLogin    = (& $toBool $parts[1])
-      RolSuper       = (& $toBool $parts[2])
-      RolCreateDb    = (& $toBool $parts[3])
-      RolCreateRole  = (& $toBool $parts[4])
-      RolReplication = (& $toBool $parts[5])
-      RolInherit     = (& $toBool $parts[6])
+      RolCanLogin    = (ConvertFrom-HavenlyPgBoolText -Value $parts[1])
+      RolSuper       = (ConvertFrom-HavenlyPgBoolText -Value $parts[2])
+      RolCreateDb    = (ConvertFrom-HavenlyPgBoolText -Value $parts[3])
+      RolCreateRole  = (ConvertFrom-HavenlyPgBoolText -Value $parts[4])
+      RolReplication = (ConvertFrom-HavenlyPgBoolText -Value $parts[5])
+      RolInherit     = (ConvertFrom-HavenlyPgBoolText -Value $parts[6])
     }
   }
   return $rows
