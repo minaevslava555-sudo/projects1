@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOrderMessage, type OrderNotification } from "./telegram-notify";
+import {
+  buildOrderMessage,
+  notifyAdminAboutOrder,
+  type OrderNotification,
+} from "./telegram-notify";
 
 const baseOrder: OrderNotification = {
   name: "Test User",
@@ -172,6 +176,54 @@ test("repair quote telegram format unchanged", () => {
   assert.match(text, /🛠 Проблема: Leak under sink/);
   assert.match(text, /📷 Фото ремонта: 2/);
   assert.doesNotMatch(text, /Тариф:/);
+});
+
+test("notifyAdminAboutOrder attaches ops inline keyboard when orderId set", async () => {
+  const previousDisabled = process.env.TELEGRAM_NOTIFY_DISABLED;
+  const previousToken = process.env.TOKEN_TELEGRAM;
+  const previousAdmin = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  const previousFetch = globalThis.fetch;
+
+  delete process.env.TELEGRAM_NOTIFY_DISABLED;
+  process.env.TOKEN_TELEGRAM = "test-token";
+  process.env.TELEGRAM_ADMIN_CHAT_ID = "999";
+
+  const captured: { payload?: unknown } = {};
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    captured.payload = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    await notifyAdminAboutOrder({
+      name: "Ana",
+      phone: "+3519",
+      service: "Cleaning",
+      pricingMode: "fixed",
+      priceEuro: 40,
+      orderRef: "HV-KBD",
+      orderId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    });
+    assert.ok(captured.payload && typeof captured.payload === "object");
+    const payload = captured.payload as {
+      reply_markup?: {
+        inline_keyboard: Array<Array<{ callback_data: string }>>;
+      };
+    };
+    assert.ok(payload.reply_markup);
+    assert.equal(
+      payload.reply_markup.inline_keyboard[0][0].callback_data,
+      "o:view:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousDisabled === undefined) delete process.env.TELEGRAM_NOTIFY_DISABLED;
+    else process.env.TELEGRAM_NOTIFY_DISABLED = previousDisabled;
+    if (previousToken === undefined) delete process.env.TOKEN_TELEGRAM;
+    else process.env.TOKEN_TELEGRAM = previousToken;
+    if (previousAdmin === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
+    else process.env.TELEGRAM_ADMIN_CHAT_ID = previousAdmin;
+  }
 });
 
 test("TELEGRAM_NOTIFY_DISABLED=1 skips notifyAdminAboutOrder without Telegram HTTP", async () => {

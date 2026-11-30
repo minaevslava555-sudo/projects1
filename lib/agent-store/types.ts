@@ -63,5 +63,7 @@ export function chatFileId(chatId: string | number): string {
   const id = String(chatId);
   if (/^-?\d+$/.test(id)) return id;
   if (/^web-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return id;
+  // Telegram ops-assistant history (isolated from customer chat history).
+  if (/^ops--?\d+$/.test(id)) return id;
   throw new Error("Некорректный идентификатор чата");
 }

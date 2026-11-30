@@ -1198,6 +1198,7 @@ export async function handleOrderPost(
         pricingMode: priced.mode,
         priceEuro: priced.priceEuro,
         orderRef: savedRef,
+        orderId: id,
         date,
         preferredTime,
         streetAddress,

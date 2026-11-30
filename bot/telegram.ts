@@ -8,6 +8,12 @@ import {
 } from "../lib/agent-store";
 import { askAgent } from "../lib/openai-agent";
 import {
+  adminChatIdsFromEnv as adminChatIdsFromEnvShared,
+  isTelegramAdmin,
+  isTelegramPublicAiEnabled,
+  type OpsActor,
+} from "../lib/telegram-admin";
+import {
   shouldHandleTelegramUpdates,
   shouldRegisterTelegramWebhook,
   shouldStartTelegramPolling,
@@ -19,6 +25,14 @@ import {
   showServiceMenu,
   trackEphemeralMessages,
 } from "./menu";
+import {
+  clearOpsPending,
+  handleOpsCallback,
+  handleOpsText,
+  resetOpsAi,
+  setOpsPendingAi,
+} from "./ops/handlers";
+import { showOpsHomeMenu } from "./ops/menu";
 
 const TELEGRAM_LIMIT = 4000;
 
@@ -58,12 +72,7 @@ export function publicAppUrl() {
 }
 
 export function adminChatIdsFromEnv() {
-  const raw = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() ?? "";
-  if (!raw) return [];
-  return raw
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
+  return adminChatIdsFromEnvShared();
 }
 
 /** Отправка текста через того же бота (TOKEN_TELEGRAM → bot.api.sendMessage). */
@@ -92,68 +101,170 @@ export function createTelegramBot(token = process.env.TOKEN_TELEGRAM) {
     await trackEphemeralMessages(chatId, ids);
   }
 
+  async function denyPublic(chatId: number, userId?: number) {
+    const id = userId ?? chatId;
+    await bot.api.sendMessage(
+      chatId,
+      "Бот HAVENLY сейчас доступен только команде. Ваш user id: " +
+        `${id}. Добавьте его в TELEGRAM_ADMIN_CHAT_ID или projects1_staff (role=admin).`,
+    );
+  }
+
+  function actorFromCtx(ctx: {
+    chat?: { id: number; type?: string } | undefined;
+    from?: { id: number } | undefined;
+  }): OpsActor | null {
+    if (!ctx.chat || !ctx.from) return null;
+    return {
+      userId: ctx.from.id,
+      chatId: ctx.chat.id,
+      chatType: ctx.chat.type,
+    };
+  }
+
   bot.command("start", async (ctx) => {
-    if (!ctx.chat) return;
-    await showHomeMenu(bot.api, ctx.chat.id);
+    if (!ctx.chat || !ctx.from) return;
+    const chatId = ctx.chat.id;
+    const userId = ctx.from.id;
+    if (await isTelegramAdmin(userId)) {
+      if (ctx.chat.type !== "private") {
+        await ctx.reply("Ops доступен только в личном чате с ботом.");
+        return;
+      }
+      await clearOpsPending(chatId).catch(() => undefined);
+      await showOpsHomeMenu(bot.api, chatId);
+      return;
+    }
+    if (!isTelegramPublicAiEnabled()) {
+      await denyPublic(chatId, userId);
+      return;
+    }
+    await showHomeMenu(bot.api, chatId);
+  });
+
+  bot.command("ops", async (ctx) => {
+    if (!ctx.chat || !ctx.from) return;
+    const chatId = ctx.chat.id;
+    const userId = ctx.from.id;
+    if (ctx.chat.type !== "private") {
+      await ctx.reply("Ops доступен только в личном чате с ботом.");
+      return;
+    }
+    if (!(await isTelegramAdmin(userId))) {
+      await ctx.reply("Недостаточно прав.");
+      return;
+    }
+    await clearOpsPending(chatId).catch(() => undefined);
+    await showOpsHomeMenu(bot.api, chatId);
   });
 
   bot.command("myid", async (ctx) => {
-    if (!ctx.chat) return;
+    if (!ctx.chat || !ctx.from) return;
     await ctx.reply(
-      `Ваш chat id: ${ctx.chat.id}\nДобавьте его в TELEGRAM_ADMIN_CHAT_ID для уведомлений о заказах.`,
+      `Ваш user id: ${ctx.from.id}\nchat id: ${ctx.chat.id}\nДобавьте user id в TELEGRAM_ADMIN_CHAT_ID для уведомлений и ops-панели.`,
     );
   });
 
   bot.command("reset", async (ctx) => {
-    if (!ctx.chat) return;
-    await clearChatHistory(ctx.chat.id);
-    await clearEphemeralMessages(bot.api, ctx.chat.id);
-    await showHomeMenu(bot.api, ctx.chat.id);
+    if (!ctx.chat || !ctx.from) return;
+    const chatId = ctx.chat.id;
+    const userId = ctx.from.id;
+    if (await isTelegramAdmin(userId)) {
+      if (ctx.chat.type !== "private") {
+        await ctx.reply("Ops доступен только в личном чате с ботом.");
+        return;
+      }
+      await resetOpsAi(chatId, userId);
+      await clearChatHistory(chatId);
+      await clearEphemeralMessages(bot.api, chatId);
+      await showOpsHomeMenu(bot.api, chatId);
+      return;
+    }
+    if (!isTelegramPublicAiEnabled()) {
+      await denyPublic(chatId, userId);
+      return;
+    }
+    await clearChatHistory(chatId);
+    await clearEphemeralMessages(bot.api, chatId);
+    await showHomeMenu(bot.api, chatId);
   });
 
   bot.on("callback_query:data", async (ctx) => {
     const chatId = ctx.chat?.id;
     const data = ctx.callbackQuery.data;
-    if (!chatId || !data) {
+    const userId = ctx.from?.id;
+    if (!chatId || !data || userId == null) {
       await ctx.answerCallbackQuery();
       return;
     }
 
+    const answer = async (text?: string) => {
+      if (text) await ctx.answerCallbackQuery({ text: text.slice(0, 180) });
+      else await ctx.answerCallbackQuery();
+    };
+
+    const actor = actorFromCtx(ctx);
+
     try {
+      if (data.startsWith("o:")) {
+        if (!actor || !(await isTelegramAdmin(userId))) {
+          await ctx.answerCallbackQuery({ text: "Недостаточно прав" });
+          return;
+        }
+        await handleOpsCallback(bot.api, chatId, data, answer, actor);
+        return;
+      }
+
+      // Customer menu callbacks
+      if (!(await isTelegramAdmin(userId)) && !isTelegramPublicAiEnabled()) {
+        await ctx.answerCallbackQuery({ text: "Недостаточно прав" });
+        return;
+      }
+
       if (data === "m:home") {
+        if (await isTelegramAdmin(userId)) {
+          await showHomeMenu(bot.api, chatId);
+          await answer();
+          return;
+        }
         await showHomeMenu(bot.api, chatId);
-        await ctx.answerCallbackQuery();
+        await answer();
         return;
       }
 
       if (data === "m:reset") {
         await clearChatHistory(chatId);
-        await showHomeMenu(bot.api, chatId);
-        await ctx.answerCallbackQuery({ text: "Диалог сброшен" });
+        if (await isTelegramAdmin(userId)) {
+          await resetOpsAi(chatId, userId);
+          await showOpsHomeMenu(bot.api, chatId);
+        } else {
+          await showHomeMenu(bot.api, chatId);
+        }
+        await answer("Диалог сброшен");
         return;
       }
 
       if (data === "m:ask") {
         await showAskMenu(bot.api, chatId);
-        await ctx.answerCallbackQuery();
+        await answer();
         return;
       }
 
       if (data.startsWith("m:ask:")) {
         const slug = data.slice("m:ask:".length);
         await showAskMenu(bot.api, chatId, slug);
-        await ctx.answerCallbackQuery();
+        await answer();
         return;
       }
 
       if (data.startsWith("m:svc:")) {
         const slug = data.slice("m:svc:".length);
         await showServiceMenu(bot.api, chatId, slug);
-        await ctx.answerCallbackQuery();
+        await answer();
         return;
       }
 
-      await ctx.answerCallbackQuery({ text: "Неизвестный пункт" });
+      await answer("Неизвестный пункт");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Ошибка меню";
       await ctx.answerCallbackQuery({ text: message.slice(0, 180) });
@@ -163,13 +274,37 @@ export function createTelegramBot(token = process.env.TOKEN_TELEGRAM) {
   bot.on("message:text", async (ctx) => {
     const text = ctx.message.text.trim();
     if (!text || text.startsWith("/")) return;
+    const chatId = ctx.chat.id;
+    const userId = ctx.from?.id;
+    if (userId == null) return;
+    const actor = actorFromCtx(ctx);
+    if (!actor) return;
+
+    if (await isTelegramAdmin(userId)) {
+      const handled = await handleOpsText(bot.api, chatId, text, actor);
+      if (handled) return;
+      try {
+        await setOpsPendingAi(actor);
+        await handleOpsText(bot.api, chatId, text, actor);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Не удалось ответить";
+        await clearEphemeralMessages(bot.api, chatId);
+        await sendEphemeral(chatId, `Не удалось ответить: ${message}`);
+      }
+      return;
+    }
+
+    if (!isTelegramPublicAiEnabled()) {
+      await denyPublic(chatId);
+      return;
+    }
 
     await ctx.replyWithChatAction("typing");
 
     try {
       const [config, history] = await Promise.all([
         getAgentConfig(),
-        getChatHistory(ctx.chat.id),
+        getChatHistory(chatId),
       ]);
       const answer = await askAgent(config, history, text);
       const nextHistory = [
@@ -177,13 +312,13 @@ export function createTelegramBot(token = process.env.TOKEN_TELEGRAM) {
         { role: "user" as const, content: text },
         { role: "assistant" as const, content: answer },
       ];
-      await saveChatHistory(ctx.chat.id, nextHistory);
-      await clearEphemeralMessages(bot.api, ctx.chat.id);
-      await sendEphemeral(ctx.chat.id, answer);
+      await saveChatHistory(chatId, nextHistory);
+      await clearEphemeralMessages(bot.api, chatId);
+      await sendEphemeral(chatId, answer);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Не удалось ответить";
-      await clearEphemeralMessages(bot.api, ctx.chat.id);
-      await sendEphemeral(ctx.chat.id, `Не удалось ответить: ${message}`);
+      await clearEphemeralMessages(bot.api, chatId);
+      await sendEphemeral(chatId, `Не удалось ответить: ${message}`);
     }
   });
 

@@ -15,6 +15,8 @@ export type OrderNotification = {
   pricingMode: PricingMode;
   priceEuro: number | null;
   orderRef: string;
+  /** Supabase order id — enables ops inline buttons + telegram_notified_at. */
+  orderId?: string;
   date?: string;
   preferredTime?: string;
   streetAddress?: string;
@@ -336,6 +338,17 @@ export async function notifyAdminAboutOrder(order: OrderNotification) {
 
   const text = buildOrderMessage(order);
   const messageUrl = `https://api.telegram.org/bot${token}/sendMessage`;
+  const replyMarkup = order.orderId
+    ? {
+        inline_keyboard: [
+          [
+            { text: "Открыть", callback_data: `o:view:${order.orderId}` },
+            { text: "Подтвердить", callback_data: `o:confirm:${order.orderId}` },
+          ],
+          [{ text: "Отклонить", callback_data: `o:cancel:${order.orderId}` }],
+        ],
+      }
+    : undefined;
 
   for (const chatId of chatIds) {
     const response = await fetch(messageUrl, {
@@ -345,6 +358,7 @@ export async function notifyAdminAboutOrder(order: OrderNotification) {
         chat_id: chatId,
         text,
         disable_web_page_preview: true,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       }),
       cache: "no-store",
     });
@@ -362,12 +376,21 @@ export async function notifyAdminAboutOrder(order: OrderNotification) {
   }
 
   const paths = sanitizeRepairPhotoPaths(order.repairPhotoPaths);
-  if (paths.length === 0) return;
+  if (paths.length > 0) {
+    const photos = await downloadRepairPhotos(paths);
+    const caption = buildPhotoCaption(order);
 
-  const photos = await downloadRepairPhotos(paths);
-  const caption = buildPhotoCaption(order);
+    for (const chatId of chatIds) {
+      await sendMediaGroup(token, chatId, photos, caption);
+    }
+  }
 
-  for (const chatId of chatIds) {
-    await sendMediaGroup(token, chatId, photos, caption);
+  if (order.orderId) {
+    try {
+      const { markOrderTelegramNotified } = await import("@/lib/orders-admin");
+      await markOrderTelegramNotified(order.orderId);
+    } catch (error) {
+      console.error("[telegram-notify] mark notified failed", error);
+    }
   }
 }

@@ -3,6 +3,22 @@
     {
       "path": "/api/cron/cleanup-repair-photos",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/daily-ops-report",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/daily-ops-report",
+      "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/daily-ops-report",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/daily-ops-report",
+      "schedule": "30 7 * * *"
     }
   ]
 }
