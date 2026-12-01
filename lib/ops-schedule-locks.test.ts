@@ -18,6 +18,9 @@ test("lock protocol documents DB-authoritative steps", () => {
   assert.match(OPS_SCHEDULE_LOCK_PROTOCOL, /advisory/);
   assert.match(OPS_SCHEDULE_LOCK_PROTOCOL, /overlap/);
   assert.match(OPS_SCHEDULE_LOCK_PROTOCOL, /fail closed/i);
+  assert.match(OPS_SCHEDULE_LOCK_PROTOCOL, /cancelled\+done|exclude cancelled/i);
+  assert.match(OPS_SCHEDULE_LOCK_PROTOCOL, /incomplete peers fail closed/i);
+  assert.match(OPS_SCHEDULE_LOCK_PROTOCOL, /dedupe after lock/i);
 });
 
 test("window overlap model matches half-open schedule semantics (unit)", () => {

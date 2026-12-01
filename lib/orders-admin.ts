@@ -17,6 +17,7 @@ import {
 import {
   buildOrderWindow,
   findStaffScheduleConflicts,
+  isScheduleBlockingStatus,
   type ScheduleOrderLike,
   type TimeWindow,
 } from "@/lib/ops-schedule";
@@ -262,7 +263,7 @@ async function loadActiveStaffWindows(
     .from("projects1_orders")
     .select(SELECT_COLS)
     .eq("assigned_staff_id", staffId)
-    .neq("status", "cancelled");
+    .in("status", ["new", "confirmed"]);
   if (error) throw new Error(error.message || "Не удалось проверить расписание");
 
   const windows: TimeWindow[] = [];
@@ -270,9 +271,10 @@ async function loadActiveStaffWindows(
     const order = mapRow(row as Record<string, unknown>);
     if (excludeOrderId && order.id === excludeOrderId) continue;
     const built = buildOrderWindow(toScheduleLike(order), staffId, timeZone);
+    // Active peers with unknown schedule/duration → fail closed (matches DB).
     if (!built.ok) {
       throw new Error(
-        `Конфликт нельзя проверить: заказ ${order.order_ref || order.id} без длительности`,
+        `Конфликт нельзя проверить: заказ ${order.order_ref || order.id} без длительности или расписания`,
       );
     }
     windows.push(built.window);
@@ -290,11 +292,11 @@ async function loadActiveStaffWindows(
     if (excludeOrderId && orderId === excludeOrderId) continue;
     if (windows.some((w) => w.orderId === orderId)) continue;
     const order = await getOpsOrderById(orderId);
-    if (!order || order.status === "cancelled") continue;
+    if (!order || !isScheduleBlockingStatus(order.status)) continue;
     const built = buildOrderWindow(toScheduleLike(order), staffId, timeZone);
     if (!built.ok) {
       throw new Error(
-        `Конфликт нельзя проверить: заказ ${order.order_ref || order.id} без длительности`,
+        `Конфликт нельзя проверить: заказ ${order.order_ref || order.id} без длительности или расписания`,
       );
     }
     windows.push(built.window);
