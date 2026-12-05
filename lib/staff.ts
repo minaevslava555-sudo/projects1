@@ -38,6 +38,10 @@ export async function listActiveStaff(): Promise<StaffMember[]> {
   return (data ?? []).map((row) => mapStaff(row as Record<string, unknown>));
 }
 
+/** PostgREST embed must name the FK: orders↔staff is also linked via assignments M2M. */
+export const STAFF_SCHEDULE_ORDER_SELECT =
+  "order_ref, service, preferred_time, status, assigned_staff_id, projects1_staff!projects1_orders_assigned_staff_fk(full_name)";
+
 export async function getStaffSchedule(dayIso: string): Promise<
   Array<{
     staffName: string;
@@ -51,9 +55,7 @@ export async function getStaffSchedule(dayIso: string): Promise<
   const supabase = getSupabaseServer();
   const { data, error } = await supabase
     .from("projects1_orders")
-    .select(
-      "order_ref, service, preferred_time, status, assigned_staff_id, projects1_staff(full_name)",
-    )
+    .select(STAFF_SCHEDULE_ORDER_SELECT)
     .eq("service_date", dayIso)
     .neq("status", "cancelled")
     .not("assigned_staff_id", "is", null)
