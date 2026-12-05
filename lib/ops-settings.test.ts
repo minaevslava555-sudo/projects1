@@ -42,6 +42,47 @@ test("validateOpsSettingsPayload rejects bad working hours", () => {
   assert.equal(result.ok, false);
 });
 
+test("validateOpsSettingsPayload rejects non-Lisbon timezone", () => {
+  const result = validateOpsSettingsPayload({
+    ...DEFAULT_OPS_SETTINGS,
+    timezone: "UTC",
+    workingHours: { start: "10:00", end: "22:00" },
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.match(result.error, /timezone must be Europe\/Lisbon/);
+  }
+  // Rejection must not be confused with accepting defaults that would
+  // silently replace custom working hours 10:00–22:00 with 09:00–19:00.
+});
+
+test("validateOpsSettingsPayload keeps custom working hours under Lisbon", () => {
+  const result = validateOpsSettingsPayload({
+    ...DEFAULT_OPS_SETTINGS,
+    timezone: "Europe/Lisbon",
+    workingHours: { start: "10:00", end: "22:00" },
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.payload.workingHours, {
+      start: "10:00",
+      end: "22:00",
+    });
+  }
+});
+
+test("UTC draft validation fails without masking working hours", () => {
+  const result = validateOpsSettingsPayload({
+    ...DEFAULT_OPS_SETTINGS,
+    timezone: "UTC",
+    workingHours: { start: "10:00", end: "22:00" },
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.match(result.error, /timezone must be Europe\/Lisbon/);
+  }
+});
+
 test("renderTemplate substitutes placeholders", () => {
   assert.equal(
     renderTemplate("Hi {{name}} #{{orderRef}}", { name: "Ana", orderRef: "HV-1" }),

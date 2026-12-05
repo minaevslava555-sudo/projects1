@@ -11,7 +11,7 @@ import {
 } from "@/lib/ops-settings";
 import {
   getOpsOrderById,
-  recordOrderEvent,
+  recordClientNotifyEvent,
   type OpsOrderRow,
 } from "@/lib/orders-admin";
 
@@ -100,9 +100,8 @@ export async function prepareClientNotification(
   const deliveryStatus: ClientNotifyDeliveryStatus =
     channel === "stub" ? "draft_only" : "channel_not_implemented";
 
-  await recordOrderEvent({
+  await recordClientNotifyEvent({
     orderId,
-    eventType: "notify_client",
     actorTelegramId,
     payload: {
       channel,

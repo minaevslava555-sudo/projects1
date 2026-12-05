@@ -243,6 +243,7 @@ as $$
 declare
   v_row public.projects1_ops_settings%rowtype;
   v_old_version integer;
+  v_tz text;
 begin
   select * into v_row
   from public.projects1_ops_settings
@@ -254,6 +255,14 @@ begin
   end if;
   if v_row.status <> 'draft' then
     raise exception 'Only draft revisions can be published (status=%)', v_row.status;
+  end if;
+
+  -- Fail closed inside the publish txn before archive/activate (Algarve only).
+  v_tz := nullif(trim(v_row.payload->>'timezone'), '');
+  if v_tz is distinct from 'Europe/Lisbon' then
+    raise exception
+      'ops settings timezone must be Europe/Lisbon (got %)',
+      coalesce(v_tz, '<missing>');
   end if;
 
   select version into v_old_version

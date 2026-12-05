@@ -46,7 +46,7 @@ function hasPersonHourSignals(snapshot: Record<string, unknown>): boolean {
 }
 
 /**
- * Convert Europe/Lisbon (or other IANA) local civil time to UTC epoch ms.
+ * Convert IANA local civil time to UTC epoch ms (HAVENLY schedule uses Europe/Lisbon).
  * Handles DST by measuring the zone offset at the guessed instant and correcting once.
  * Returns null when the civil time does not round-trip (gap / ambiguity).
  */
@@ -141,13 +141,13 @@ export function resolveOrderDurationMinutes(
 
   if (snapshot && isFinitePositiveNumber(snapshot.totalSessionMinutes)) {
     const minutes = Math.round(snapshot.totalSessionMinutes);
-    if (minutes > OPS_MAX_DURATION_MINUTES) return fail;
+    if (minutes < 1 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
     return { ok: true, minutes };
   }
 
   if (snapshot && isFinitePositiveNumber(snapshot.estimatedVisitMinutes)) {
     const minutes = Math.round(snapshot.estimatedVisitMinutes);
-    if (minutes > OPS_MAX_DURATION_MINUTES) return fail;
+    if (minutes < 1 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
     return { ok: true, minutes };
   }
 
@@ -157,18 +157,21 @@ export function resolveOrderDurationMinutes(
     order.massage_minutes > 0
   ) {
     const minutes = Math.round(order.massage_minutes);
-    if (minutes > OPS_MAX_DURATION_MINUTES) return fail;
+    if (minutes < 1 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
     return { ok: true, minutes };
   }
 
   // Cleaning / legacy: `hours` is visit duration hours from pricing book.
+  // Upper-bound hours before multiply; after round require 1..max (never 0).
+  const maxHoursExclusive = (OPS_MAX_DURATION_MINUTES + 0.5) / 60;
   if (
     typeof order.hours === "number" &&
     Number.isFinite(order.hours) &&
     order.hours > 0
   ) {
+    if (order.hours >= maxHoursExclusive) return fail;
     const minutes = Math.round(order.hours * 60);
-    if (minutes <= 0 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
+    if (minutes < 1 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
     return { ok: true, minutes };
   }
 
@@ -177,8 +180,10 @@ export function resolveOrderDurationMinutes(
     !hasPersonHourSignals(snapshot) &&
     isFinitePositiveNumber(snapshot.hours)
   ) {
-    const minutes = Math.round(Number(snapshot.hours) * 60);
-    if (minutes <= 0 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
+    const hours = Number(snapshot.hours);
+    if (hours >= maxHoursExclusive) return fail;
+    const minutes = Math.round(hours * 60);
+    if (minutes < 1 || minutes > OPS_MAX_DURATION_MINUTES) return fail;
     return { ok: true, minutes };
   }
 

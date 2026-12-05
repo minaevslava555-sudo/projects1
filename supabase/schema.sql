@@ -258,8 +258,13 @@ grant select, insert on table projects1_ops_settings_events to service_role;
 
 -- Phase B/D: audit dedupe + atomic mutation RPCs
 -- Apply order: safe_ops_panel_migration.sql → safe_ops_phase_b_migration.sql
---   → safe_ops_phase_d_migration.sql (authoritative conflict locks).
--- Full RPC bodies live in safe_ops_phase_d_migration.sql (canonical).
+--   → safe_ops_phase_d_migration.sql (authoritative conflict locks + ACL allowlist).
+-- Full RPC bodies, busy EXCLUDE, and narrowed service_role grants live in
+-- safe_ops_phase_d_migration.sql (canonical). Rollback: safe_ops_phase_d_rollback.sql.
+-- After Phase D: assignments/busy are RPC-only writes; orders INSERT is column-scoped
+-- (no status/assigned_staff_id). Direct UPDATE on orders is revoked for service_role;
+-- telegram_notified_at is written only via projects1_ops_mark_telegram_notified
+-- (SECURITY DEFINER RPC), not via a column UPDATE grant.
 alter table projects1_order_events add column if not exists dedupe_key text;
 create unique index if not exists projects1_order_events_dedupe_uidx
   on projects1_order_events (dedupe_key);
@@ -278,7 +283,8 @@ alter table projects1_ops_settings enable row level security;
 alter table projects1_ops_settings_events enable row level security;
 
 -- -----------------------------------------------------------------------------
--- Phase D ops mutation RPCs
+-- Phase D ops mutation RPCs + projects1_ops_staff_busy
 -- Canonical source: supabase/safe_ops_phase_d_migration.sql
--- Apply that file after A+B. Bodies are not duplicated here to avoid drift.
+-- Apply that file after A+B. Bodies/DDL are not duplicated here to avoid drift.
+-- Diagnostic: supabase/diagnostics/ops_phase_d_historical_diagnostic.sql
 -- -----------------------------------------------------------------------------

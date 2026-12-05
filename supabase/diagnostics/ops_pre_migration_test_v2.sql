@@ -38,6 +38,9 @@
 --     pricing_snapshot, preferred_time
 --     (B/D reference them at RPC runtime; migrations do not ADD them)
 --   - Duration/schedule VALUES sparse (G): orders_with_duration_signal = 0/null
+--   - pg_default_acl not captured in metadata packet 20261205: before remote TEST D,
+--     query pg_default_acl for relevant grantors. Phase D schema-level
+--     ALTER DEFAULT PRIVILEGES does not cancel global/platform defaults.
 --     or orders_with_schedule low while staffed conflict tests are planned
 --   - Pricing tables missing/empty / no active config (I) — pricing E2E risk
 --   - Ops tables/RPCs already partially present (B/J) — review idempotent re-apply

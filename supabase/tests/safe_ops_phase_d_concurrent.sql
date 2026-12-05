@@ -24,15 +24,15 @@ begin
     'Conc', '+700', 'cleaning', 40, '2026-09-01', '10:00', 2, 'new'
   ) returning id into v_order;
 
-  -- First assign
+  -- First assign (previousStaffId = null)
   v_json := public.projects1_ops_assign_staff(
     v_order, v_staff, 'new', null, '8001',
     'conc-dedupe-1', null, 'Europe/Lisbon', '2026-09-01'::date, '10:00'
   );
 
-  -- Duplicate RPC same dedupe key + same fingerprint → idempotent reconcile
+  -- Identical replay MUST pass the original previousStaffId (null), not current.
   v_json := public.projects1_ops_assign_staff(
-    v_order, v_staff, 'new', v_staff, '8001',
+    v_order, v_staff, 'new', null, '8001',
     'conc-dedupe-1', null, 'Europe/Lisbon', '2026-09-01'::date, '10:00'
   );
 
@@ -43,6 +43,19 @@ begin
     raise exception 'dedupe retry created % events, expected 1', v_events;
   end if;
 
+  -- Negative: changed previousStaffId must conflict (fingerprint contract).
+  begin
+    perform public.projects1_ops_assign_staff(
+      v_order, v_staff, 'new', v_staff, '8001',
+      'conc-dedupe-1', null, 'Europe/Lisbon', '2026-09-01'::date, '10:00'
+    );
+    raise exception 'changed previousStaffId must fail';
+  exception when others then
+    if sqlerrm not like '%dedupe key conflict%' then
+      raise;
+    end if;
+  end;
+
   insert into public.projects1_staff (full_name, role, telegram_user_id, active)
   values ('Conc Staff 2', 'specialist', '7002', true);
 
@@ -50,7 +63,7 @@ begin
     perform public.projects1_ops_assign_staff(
       v_order,
       (select id from public.projects1_staff where telegram_user_id = '7002'),
-      'new', v_staff, '8001',
+      'new', null, '8001',
       'conc-dedupe-1', null, 'Europe/Lisbon', '2026-09-01'::date, '10:00'
     );
     raise exception 'dedupe key reuse with different staff must fail';
@@ -67,6 +80,12 @@ $$;
 -- -----------------------------------------------------------------------------
 -- TWO-SESSION overlap procedure (manual):
 --
+-- Collision fixtures (UUID text order ≠ advisory key order):
+--   Staff A: 7fffffff-0000-4000-8000-000000000001
+--   Staff B: 80000000-0000-4000-8000-000000000002
+-- Verify: select * from projects1_ops_uuid_lock_keys(<each>);
+-- Expect at least two distinct key pairs and inversion of UUID order.
+--
 -- Prepare (session 0):
 --   create two orders same staff window; leave both unassigned with hours=2.
 --
@@ -80,11 +99,7 @@ $$;
 --   begin;
 --   select projects1_ops_assign_staff(<order2>, <staff>, 'new', null, 'b',
 --     'overlap-b', null, 'Europe/Lisbon', <date>, <time>);
---   -- should block until A commits, then raise staff schedule conflict
+--   -- waits, then exclusion / conflict after A commits
 --
--- Session A:
---   commit;
---
--- Session B:
---   -- expect exception staff schedule conflict; rollback;
+-- Session A: commit;
 -- -----------------------------------------------------------------------------

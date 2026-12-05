@@ -20,9 +20,15 @@ export type OpsSettingsPayload = {
   aiLimits: OpsAiLimits;
 };
 
+/**
+ * Single HAVENLY business timezone (Algarve / mainland Portugal).
+ * DST is handled by the IANA zone; multi-branch TZ is out of product scope.
+ */
+export const OPS_BUSINESS_TIMEZONE = "Europe/Lisbon";
+
 /** Central Algarve service area — aligned with messages/en.json + messages/pt-PT.json. */
 export const DEFAULT_OPS_SETTINGS: OpsSettingsPayload = {
-  timezone: "Europe/Lisbon",
+  timezone: OPS_BUSINESS_TIMEZONE,
   workingHours: { start: "09:00", end: "19:00" },
   serviceCities: [
     "Faro",
@@ -82,10 +88,17 @@ export function validateOpsSettingsPayload(
     }
   }
 
-  const timezone =
+  const timezoneRaw =
     typeof data.timezone === "string" && data.timezone.trim()
       ? data.timezone.trim()
-      : DEFAULT_OPS_SETTINGS.timezone;
+      : OPS_BUSINESS_TIMEZONE;
+  if (timezoneRaw !== OPS_BUSINESS_TIMEZONE) {
+    return {
+      ok: false,
+      error: `timezone must be ${OPS_BUSINESS_TIMEZONE} (HAVENLY Algarve only)`,
+    };
+  }
+  const timezone = OPS_BUSINESS_TIMEZONE;
 
   const wh = data.workingHours;
   let workingHours = DEFAULT_OPS_SETTINGS.workingHours;
@@ -221,9 +234,19 @@ export async function getActiveOpsSettings(): Promise<OpsSettingsPayload> {
       .maybeSingle();
     if (error || !data?.payload) return { ...DEFAULT_OPS_SETTINGS };
     const validated = validateOpsSettingsPayload(data.payload);
-    if (!validated.ok) return { ...DEFAULT_OPS_SETTINGS };
+    if (!validated.ok) {
+      // Incompatible TZ must not mask other fields (e.g. workingHours 10–22)
+      // with DEFAULT 09–19 — fail closed instead of silent substitution.
+      if (validated.error.includes("timezone must be")) {
+        throw new Error(validated.error);
+      }
+      return { ...DEFAULT_OPS_SETTINGS };
+    }
     return validated.payload;
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("timezone must be")) {
+      throw err;
+    }
     return { ...DEFAULT_OPS_SETTINGS };
   }
 }
@@ -283,7 +306,12 @@ export async function activateOpsSettings(
   if (error) throw new Error(error.message || "Не удалось активировать настройки");
   const row = Array.isArray(data) ? data[0] : data;
   const validated = validateOpsSettingsPayload(row?.payload);
-  if (!validated.ok) return { ...DEFAULT_OPS_SETTINGS };
+  if (!validated.ok) {
+    if (validated.error.includes("timezone must be")) {
+      throw new Error(validated.error);
+    }
+    throw new Error(validated.error || "Activated settings payload invalid");
+  }
   return validated.payload;
 }
 

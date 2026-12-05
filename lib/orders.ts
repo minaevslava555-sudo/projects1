@@ -74,7 +74,7 @@ export async function saveOrderToSupabase(order: OrderRecord): Promise<SavedOrde
         ? order.repairPhotoPaths
         : null,
       order_ref: orderRef,
-      status: "new",
+      // status defaults to 'new' in DB — omit so ACL can revoke status INSERT.
       pricing_config_id: order.pricingConfigId ?? null,
       pricing_version: order.pricingVersion ?? null,
       hourly_rate_snapshot: order.hourlyRateSnapshot ?? null,

@@ -5,6 +5,7 @@ import {
   formatOrderDetail,
   getOpsOrderById,
   listOpsOrders,
+  normalizeQuoteEuro,
   rescheduleOrder,
   setOrderQuote,
   updateOrderStatus,
@@ -659,8 +660,9 @@ export async function handleOpsText(
 
     if (pending.kind === "quote_input") {
       const amount = Number(text.trim().replace(",", "."));
-      if (!Number.isFinite(amount) || amount <= 0) {
-        await sendEphemeral(api, chatId, "Введите положительную сумму EUR");
+      const normalized = normalizeQuoteEuro(amount);
+      if (normalized == null) {
+        await sendEphemeral(api, chatId, "Введите корректную сумму EUR");
         return true;
       }
       const order = pending.orderId ? await getOpsOrderById(pending.orderId) : null;
@@ -673,9 +675,9 @@ export async function handleOpsText(
         [
           `Quote #${order.order_ref || order.id.slice(0, 8)}`,
           `Было: ${order.quote_euro ?? "нет"}`,
-          `Будет: ${amount} EUR`,
+          `Будет: ${normalized} EUR`,
         ].join("\n"),
-        { proposedQuoteEuro: amount },
+        { proposedQuoteEuro: normalized },
       );
       return true;
     }

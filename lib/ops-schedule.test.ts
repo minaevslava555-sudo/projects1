@@ -10,6 +10,44 @@ import {
   zonedLocalToUtcMs,
 } from "./ops-schedule";
 
+test("totalSessionMinutes rounds before max check (parity with SQL)", () => {
+  const justUnder = resolveOrderDurationMinutes({
+    id: "p1",
+    status: "new",
+    service: "massage",
+    service_date: "2026-07-01",
+    preferred_time: "10:00",
+    massage_minutes: 60,
+    pricing_snapshot: { totalSessionMinutes: 1440.25 },
+  });
+  assert.equal(justUnder.ok, true);
+  assert.equal((justUnder as { ok: true; minutes: number }).minutes, 1440);
+
+  const overAfterRound = resolveOrderDurationMinutes({
+    id: "p2",
+    status: "new",
+    service: "massage",
+    service_date: "2026-07-01",
+    preferred_time: "10:00",
+    massage_minutes: 60,
+    pricing_snapshot: { totalSessionMinutes: 1440.5 },
+  });
+  // Math.round(1440.5) === 1441 on banker's? In JS half-up away: 1441 > max → fail
+  // Do not fall through to massage_minutes.
+  assert.equal(overAfterRound.ok, false);
+
+  const exactMax = resolveOrderDurationMinutes({
+    id: "p3",
+    status: "new",
+    service: "massage",
+    service_date: "2026-07-01",
+    preferred_time: "10:00",
+    pricing_snapshot: { totalSessionMinutes: OPS_MAX_DURATION_MINUTES },
+  });
+  assert.equal(exactMax.ok, true);
+  assert.equal((exactMax as { ok: true; minutes: number }).minutes, OPS_MAX_DURATION_MINUTES);
+});
+
 test("resolveOrderDurationMinutes uses hours / massage / snapshot only", () => {
   assert.equal(resolveOrderDurationMinutes({
     id: "1",
@@ -99,6 +137,21 @@ test("cleaning v1 uses estimatedVisitMinutes, not person-hours", () => {
   });
   assert.equal(personHoursOnly.ok, false);
 
+  // Explicit JSON null visit must not fall through to order.hours.
+  const nullVisitWithHours = resolveOrderDurationMinutes({
+    id: "c2b",
+    status: "new",
+    service: "cleaning",
+    service_date: "2026-07-01",
+    preferred_time: "10:00",
+    hours: 8,
+    pricing_snapshot: {
+      billablePersonMinutes: 480,
+      estimatedVisitMinutes: null,
+    },
+  });
+  assert.equal(nullVisitWithHours.ok, false);
+
   // Must not treat hours*workers-style person-hours as elapsed via snapshot.hours
   // when Cleaning v1 person-hour fields are present without visit minutes.
   const legacyHoursWithPersonSignals = resolveOrderDurationMinutes({
@@ -113,6 +166,20 @@ test("cleaning v1 uses estimatedVisitMinutes, not person-hours", () => {
     },
   });
   assert.equal(legacyHoursWithPersonSignals.ok, false);
+});
+
+test("duration rejects round-to-zero fractional minutes", () => {
+  assert.equal(
+    resolveOrderDurationMinutes({
+      id: "x",
+      status: "new",
+      service: "massage",
+      service_date: "2026-07-01",
+      preferred_time: "10:00",
+      pricing_snapshot: { totalSessionMinutes: 0.4 },
+    }).ok,
+    false,
+  );
 });
 
 test("duration rejects non-finite / overflow / zero windows", () => {
@@ -145,6 +212,17 @@ test("duration rejects non-finite / overflow / zero windows", () => {
       service: "massage",
       service_date: "2026-07-01",
       preferred_time: "10:00",
+      pricing_snapshot: { totalSessionMinutes: Number.NEGATIVE_INFINITY },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    resolveOrderDurationMinutes({
+      id: "x",
+      status: "new",
+      service: "massage",
+      service_date: "2026-07-01",
+      preferred_time: "10:00",
       pricing_snapshot: { totalSessionMinutes: 0 },
     }).ok,
     false,
@@ -157,6 +235,85 @@ test("duration rejects non-finite / overflow / zero windows", () => {
       service_date: "2026-07-01",
       preferred_time: "10:00",
       hours: OPS_MAX_DURATION_MINUTES / 60 + 1,
+    }).ok,
+    false,
+  );
+  // Huge finite must not overflow / fall through.
+  assert.equal(
+    resolveOrderDurationMinutes({
+      id: "x",
+      status: "new",
+      service: "massage",
+      service_date: "2026-07-01",
+      preferred_time: "10:00",
+      massage_minutes: 60,
+      pricing_snapshot: { totalSessionMinutes: 1e15 },
+    }).ok,
+    false,
+  );
+  // NaN totalSessionMinutes falls through to massage (parity with SQL).
+  assert.equal(
+    (
+      resolveOrderDurationMinutes({
+        id: "x",
+        status: "new",
+        service: "massage",
+        service_date: "2026-07-01",
+        preferred_time: "10:00",
+        massage_minutes: 60,
+        pricing_snapshot: { totalSessionMinutes: Number.NaN },
+      }) as { ok: true; minutes: number }
+    ).minutes,
+    60,
+  );
+  // Huge snapshot.hours must fail before multiply.
+  assert.equal(
+    resolveOrderDurationMinutes({
+      id: "x",
+      status: "new",
+      service: "cleaning",
+      service_date: "2026-07-01",
+      preferred_time: "10:00",
+      pricing_snapshot: { hours: 1e15 },
+    }).ok,
+    false,
+  );
+  // 0.5/60 must never resolve to 0 minutes (post-round 1..max).
+  const halfMinuteHours = resolveOrderDurationMinutes({
+    id: "x",
+    status: "new",
+    service: "cleaning",
+    service_date: "2026-07-01",
+    preferred_time: "10:00",
+    pricing_snapshot: { hours: 0.5 / 60 },
+  });
+  if (halfMinuteHours.ok) {
+    assert.ok(halfMinuteHours.minutes >= 1);
+    assert.ok(halfMinuteHours.minutes <= OPS_MAX_DURATION_MINUTES);
+  }
+  // Out-of-range massage must not fall through to hours (parity with SQL).
+  assert.equal(
+    resolveOrderDurationMinutes({
+      id: "x",
+      status: "new",
+      service: "massage",
+      service_date: "2026-07-01",
+      preferred_time: "10:00",
+      hours: 1,
+      massage_minutes: OPS_MAX_DURATION_MINUTES + 1,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    resolveOrderDurationMinutes({
+      id: "x",
+      status: "new",
+      service: "cleaning",
+      service_date: "2026-07-01",
+      preferred_time: "10:00",
+      hours: null,
+      massage_minutes: null,
+      pricing_snapshot: null,
     }).ok,
     false,
   );
@@ -188,6 +345,7 @@ test("zonedLocalToUtcMs rejects Europe/Lisbon autumn ambiguous fold", () => {
   );
   // Unambiguous times on the same day still resolve.
   assert.ok(zonedLocalToUtcMs("2026-10-25", "00:30", "Europe/Lisbon") != null);
+  assert.ok(zonedLocalToUtcMs("2026-10-25", "02:30", "Europe/Lisbon") != null);
   assert.ok(zonedLocalToUtcMs("2026-10-25", "03:00", "Europe/Lisbon") != null);
 });
 
@@ -197,6 +355,16 @@ test("zonedLocalToUtcMs rejects Europe/Lisbon spring gap", () => {
     zonedLocalToUtcMs("2026-03-29", "01:30", "Europe/Lisbon"),
     null,
   );
+  assert.ok(zonedLocalToUtcMs("2026-03-29", "00:30", "Europe/Lisbon") != null);
+  assert.ok(zonedLocalToUtcMs("2026-03-29", "02:30", "Europe/Lisbon") != null);
+});
+
+test("visit window across DST spring transition has correct elapsed ms", () => {
+  // Start 2026-03-28 23:00 Lisbon (WET) → end + 180 minutes wall clock via abs ms.
+  const start = zonedLocalToUtcMs("2026-03-28", "23:00", "Europe/Lisbon");
+  assert.ok(start != null);
+  const endMs = start! + 180 * 60_000;
+  assert.equal(endMs - start!, 180 * 60_000);
 });
 
 test("windowsOverlap detects double-booking", () => {

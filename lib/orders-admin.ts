@@ -8,6 +8,7 @@ import {
   addCalendarDays,
   dateInTimezone,
   getActiveOpsSettings,
+  OPS_BUSINESS_TIMEZONE,
 } from "@/lib/ops-settings";
 import {
   assertOrderMutableForOps,
@@ -61,6 +62,25 @@ export type OrderListFilter =
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** undefined = omit (use current); null = explicit snapshot null for OCC. */
+export function expectedOrCurrent<T>(
+  provided: T | undefined,
+  current: T,
+): T {
+  return provided === undefined ? current : provided;
+}
+
+/** Canonical quote: match PostgreSQL round(numeric, 2) half-away-from-zero. */
+export function normalizeQuoteEuro(value: number): number | null {
+  if (!Number.isFinite(value) || value <= 0 || value > 1_000_000) return null;
+  // String exponent path avoids binary float traps (e.g. 1.005 → 1.01).
+  const rounded = Math.round(Number(`${value}e2`)) / 100;
+  if (!Number.isFinite(rounded) || rounded <= 0 || rounded > 1_000_000) {
+    return null;
+  }
+  return rounded;
+}
 
 const SELECT_COLS =
   "id, order_ref, name, phone, service, price_euro, pricing_mode, quote_euro, service_date, preferred_time, street_address, city, apartment_floor, status, problem_description, details, internal_notes, assigned_staff_id, telegram_notified_at, confirmed_at, created_at, hours, massage_minutes, pricing_snapshot";
@@ -159,17 +179,30 @@ export async function markOrderTelegramNotified(orderId: string): Promise<void> 
   if (!supabaseEnv()) return;
   assertSupabaseServiceKey();
   const supabase = getSupabaseServer();
-  const now = new Date().toISOString();
-  await supabase
-    .from("projects1_orders")
-    .update({ telegram_notified_at: now })
-    .eq("id", orderId);
-  await recordOrderEvent({
-    orderId,
-    eventType: "telegram_notified",
-    payload: { at: now },
-    dedupeKey: `telegram_notified:${orderId}:${now.slice(0, 16)}`,
+  const { error } = await supabase.rpc("projects1_ops_mark_telegram_notified", {
+    p_order_id: orderId,
   });
+  if (error) {
+    throw new Error(error.message || "Не удалось отметить уведомление");
+  }
+}
+
+/** Audit-only client notify via DEFINER RPC (no forged ops event types / keys). */
+export async function recordClientNotifyEvent(input: {
+  orderId: string;
+  actorTelegramId?: string | null;
+  payload?: Record<string, unknown>;
+}): Promise<void> {
+  assertSupabaseServiceKey();
+  const supabase = getSupabaseServer();
+  const { error } = await supabase.rpc("projects1_ops_record_client_notify", {
+    p_order_id: input.orderId,
+    p_actor_telegram_id: input.actorTelegramId ?? null,
+    p_payload: input.payload ?? {},
+  });
+  if (error) {
+    throw new Error(error.message || "Не удалось записать notify_client");
+  }
 }
 
 export async function listOpsOrders(
@@ -178,8 +211,7 @@ export async function listOpsOrders(
 ): Promise<OpsOrderRow[]> {
   assertSupabaseServiceKey();
   const supabase = getSupabaseServer();
-  const settings = await getActiveOpsSettings();
-  const today = dateInTimezone(new Date(), settings.timezone);
+  const today = dateInTimezone(new Date(), OPS_BUSINESS_TIMEZONE);
   const tomorrow = addCalendarDays(today, 1);
 
   let query = supabase
@@ -311,11 +343,10 @@ export async function assertNoStaffConflict(input: {
   serviceDate?: string;
   preferredTime?: string;
 }): Promise<void> {
-  const settings = await getActiveOpsSettings();
   const candidate = buildOrderWindow(
     toScheduleLike(input.order),
     input.staffId,
-    settings.timezone,
+    OPS_BUSINESS_TIMEZONE,
     input.serviceDate,
     input.preferredTime,
   );
@@ -323,7 +354,7 @@ export async function assertNoStaffConflict(input: {
 
   const others = await loadActiveStaffWindows(
     input.staffId,
-    settings.timezone,
+    OPS_BUSINESS_TIMEZONE,
     input.order.id,
   );
   const hits = findStaffScheduleConflicts(candidate.window, others);
@@ -344,13 +375,15 @@ export async function updateOrderStatus(
   const existing = await getOpsOrderById(orderId);
   if (!existing) throw new Error("Заказ не найден");
 
-  const expected = options?.expectedStatus ?? existing.status;
-  const transition = canTransitionOrderStatus(expected, status);
-  if (!transition.ok) throw new Error(transition.error);
+  const hasDedupeKey = Boolean(options?.dedupeKey);
+  const expected = expectedOrCurrent(options?.expectedStatus, existing.status);
+  // Final reconcile is in RPC — do not reject retries on live FSM alone.
+  if (!hasDedupeKey) {
+    const transition = canTransitionOrderStatus(expected, status);
+    if (!transition.ok) throw new Error(transition.error);
+  }
 
-  const dedupeKey =
-    options?.dedupeKey ??
-    `status:${orderId}:${expected}:${status}:${actorTelegramId}`;
+  const dedupeKey = options?.dedupeKey ?? newOpsDedupeKey("status");
 
   const supabase = getSupabaseServer();
   const { data, error } = await supabase.rpc("projects1_ops_transition_status", {
@@ -380,44 +413,57 @@ export async function rescheduleOrder(
   if (!TIME_RE.test(preferredTime)) throw new Error("Некорректное время");
 
   const settings = await getActiveOpsSettings();
-  const { start, end } = settings.workingHours;
-  if (preferredTime < start || preferredTime > end) {
-    throw new Error(`Время вне рабочих часов ${start}–${end}`);
-  }
-
   const existing = await getOpsOrderById(orderId);
   if (!existing) throw new Error("Заказ не найден");
-  assertOrderMutableForOps(existing.status);
 
-  const expectedStatus = options?.expectedStatus ?? existing.status;
-  const expectedDate = options?.expectedServiceDate ?? existing.service_date;
-  const expectedTime = options?.expectedPreferredTime ?? existing.preferred_time;
+  const hasDedupeKey = Boolean(options?.dedupeKey);
+  // Working hours for NEW keys are authoritative inside RPC after dedupe miss.
+  // Wrapper UX check is best-effort only when no client key was supplied yet.
+  if (!hasDedupeKey) {
+    const { start, end } = settings.workingHours;
+    if (preferredTime < start || preferredTime > end) {
+      throw new Error(`Время вне рабочих часов ${start}–${end}`);
+    }
+    assertOrderMutableForOps(existing.status);
+  }
 
-  // Conflict-check every assigned specialist against the new slot.
-  const staffIds = new Set<string>();
-  if (existing.assigned_staff_id) staffIds.add(existing.assigned_staff_id);
+  const expectedStatus = expectedOrCurrent(
+    options?.expectedStatus,
+    existing.status,
+  );
+  const expectedDate = expectedOrCurrent(
+    options?.expectedServiceDate,
+    existing.service_date,
+  );
+  const expectedTime = expectedOrCurrent(
+    options?.expectedPreferredTime,
+    existing.preferred_time,
+  );
+
   const supabase = getSupabaseServer();
-  const { data: assigns } = await supabase
-    .from("projects1_order_assignments")
-    .select("staff_id")
-    .eq("order_id", orderId);
-  for (const row of assigns ?? []) {
-    if ((row as { staff_id?: string }).staff_id) {
-      staffIds.add(String((row as { staff_id: string }).staff_id));
+  if (!hasDedupeKey) {
+    const staffIds = new Set<string>();
+    if (existing.assigned_staff_id) staffIds.add(existing.assigned_staff_id);
+    const { data: assigns } = await supabase
+      .from("projects1_order_assignments")
+      .select("staff_id")
+      .eq("order_id", orderId);
+    for (const row of assigns ?? []) {
+      if ((row as { staff_id?: string }).staff_id) {
+        staffIds.add(String((row as { staff_id: string }).staff_id));
+      }
+    }
+    for (const staffId of staffIds) {
+      await assertNoStaffConflict({
+        order: existing,
+        staffId,
+        serviceDate,
+        preferredTime,
+      });
     }
   }
-  for (const staffId of staffIds) {
-    await assertNoStaffConflict({
-      order: existing,
-      staffId,
-      serviceDate,
-      preferredTime,
-    });
-  }
 
-  const dedupeKey =
-    options?.dedupeKey ??
-    `reschedule:${orderId}:${serviceDate}:${preferredTime}:${actorTelegramId}`;
+  const dedupeKey = options?.dedupeKey ?? newOpsDedupeKey("reschedule");
 
   const { data, error } = await supabase.rpc("projects1_ops_reschedule", {
     p_order_id: orderId,
@@ -428,7 +474,7 @@ export async function rescheduleOrder(
     p_new_time: preferredTime,
     p_actor_telegram_id: actorTelegramId,
     p_dedupe_key: dedupeKey,
-    p_timezone: settings.timezone,
+    p_timezone: OPS_BUSINESS_TIMEZONE,
   });
   if (error) throw new Error(rpcErrorMessage(error, "Не удалось перенести заказ"));
   return mapRpcOrder(data);
@@ -444,22 +490,32 @@ export async function setOrderQuote(
     expectedQuoteEuro?: number | null;
   },
 ): Promise<OpsOrderRow> {
-  if (!Number.isFinite(quoteEuro) || quoteEuro <= 0) {
+  const normalized = normalizeQuoteEuro(quoteEuro);
+  if (normalized == null) {
     throw new Error("Некорректная сумма quote");
   }
   const existing = await getOpsOrderById(orderId);
   if (!existing) throw new Error("Заказ не найден");
-  assertOrderMutableForOps(existing.status);
 
-  const dedupeKey =
-    options?.dedupeKey ?? `quote:${orderId}:${quoteEuro}:${actorTelegramId}`;
+  const hasDedupeKey = Boolean(options?.dedupeKey);
+  if (!hasDedupeKey) {
+    assertOrderMutableForOps(existing.status);
+  }
+
+  const dedupeKey = options?.dedupeKey ?? newOpsDedupeKey("quote");
 
   const supabase = getSupabaseServer();
   const { data, error } = await supabase.rpc("projects1_ops_set_quote", {
     p_order_id: orderId,
-    p_expected_status: options?.expectedStatus ?? existing.status,
-    p_expected_quote: options?.expectedQuoteEuro ?? existing.quote_euro,
-    p_new_quote: quoteEuro,
+    p_expected_status: expectedOrCurrent(
+      options?.expectedStatus,
+      existing.status,
+    ),
+    p_expected_quote: expectedOrCurrent(
+      options?.expectedQuoteEuro,
+      existing.quote_euro,
+    ),
+    p_new_quote: normalized,
     p_actor_telegram_id: actorTelegramId,
     p_dedupe_key: dedupeKey,
   });
@@ -481,34 +537,48 @@ export async function assignOrderStaff(
 ): Promise<OpsOrderRow> {
   const existing = await getOpsOrderById(orderId);
   if (!existing) throw new Error("Заказ не найден");
-  assertOrderMutableForOps(existing.status);
 
-  // UX pre-check only — authoritative conflict detection is inside the RPC.
-  await assertNoStaffConflict({ order: existing, staffId });
+  const hasDedupeKey = Boolean(options?.dedupeKey);
+  let scheduledAt: string | null = null;
+  if (!hasDedupeKey) {
+    assertOrderMutableForOps(existing.status);
+    // UX pre-check only — authoritative conflict detection is inside the RPC.
+    await assertNoStaffConflict({ order: existing, staffId });
+    const window = buildOrderWindow(
+      toScheduleLike(existing),
+      staffId,
+      OPS_BUSINESS_TIMEZONE,
+    );
+    if (!window.ok) throw new Error(window.error);
+    scheduledAt = new Date(window.window.startMs).toISOString();
+  }
 
-  const settings = await getActiveOpsSettings();
-  const window = buildOrderWindow(
-    toScheduleLike(existing),
-    staffId,
-    settings.timezone,
-  );
-  if (!window.ok) throw new Error(window.error);
-
-  const dedupeKey =
-    options?.dedupeKey ?? `assign:${orderId}:${staffId}:${actorTelegramId}`;
+  const dedupeKey = options?.dedupeKey ?? newOpsDedupeKey("assign");
 
   const supabase = getSupabaseServer();
   const { data, error } = await supabase.rpc("projects1_ops_assign_staff", {
     p_order_id: orderId,
     p_staff_id: staffId,
-    p_expected_status: options?.expectedStatus ?? existing.status,
-    p_expected_assigned: options?.expectedAssignedStaffId ?? existing.assigned_staff_id,
+    p_expected_status: expectedOrCurrent(
+      options?.expectedStatus,
+      existing.status,
+    ),
+    p_expected_assigned: expectedOrCurrent(
+      options?.expectedAssignedStaffId,
+      existing.assigned_staff_id,
+    ),
     p_actor_telegram_id: actorTelegramId,
     p_dedupe_key: dedupeKey,
-    p_scheduled_at: new Date(window.window.startMs).toISOString(),
-    p_timezone: settings.timezone,
-    p_expected_date: options?.expectedServiceDate ?? existing.service_date,
-    p_expected_time: options?.expectedPreferredTime ?? existing.preferred_time,
+    p_scheduled_at: scheduledAt,
+    p_timezone: OPS_BUSINESS_TIMEZONE,
+    p_expected_date: expectedOrCurrent(
+      options?.expectedServiceDate,
+      existing.service_date,
+    ),
+    p_expected_time: expectedOrCurrent(
+      options?.expectedPreferredTime,
+      existing.preferred_time,
+    ),
   });
   if (error) throw new Error(rpcErrorMessage(error, "Не удалось назначить"));
   return mapRpcOrder(data);
