@@ -63,8 +63,8 @@
     },
     "massage": {
       "title": "Massage",
-      "rateLabel": "45€ / hour",
-      "cardPrice": "From €45 / 60 min",
+      "rateLabel": "From €70 / 60 min",
+      "cardPrice": "From €70 / 60 min",
       "blurb": "Professional massage, brought to the comfort of your home.",
       "explore": "Explore Massage",
       "imageAlt": "In-home massage in a bright residential interior"
@@ -233,7 +233,7 @@
       },
       "massage": {
         "title": "Massage",
-        "rateLabel": "45€ / hour"
+        "rateLabel": "From €70 / 60 min"
       }
     },
     "total": "Total",
@@ -409,10 +409,12 @@
     "continue": "Continue",
     "sending": "Sending...",
     "requestQuote": "Request quote",
-    "confirmPrice": "Confirm — {price}",
+    "confirmPrice": "Request booking — {price}",
+    "preferredScheduleConfirmNote": "We will contact you to confirm your preferred date and time.",
+    "demoPreferredScheduleConfirmNote": "This is a demonstration. No real booking request will be sent.",
     "successEyebrow": "Request received",
     "thankYou": "Thank you",
-    "successBody": "Your booking reference is <ref>{orderRef}</ref>. We will confirm the visit shortly.",
+    "successBody": "Your booking reference is <ref>{orderRef}</ref>. We will contact you to confirm your preferred date and time.",
     "successRepairNote": "Home repair is quoted after assessment — no price was charged at booking.",
     "successEstimatedTotal": "Estimated total: {total}",
     "unresolvedAttemptBody": "A previous send may still be processing. Retry with the same details, or start a new booking.",
@@ -770,12 +772,14 @@
     "backToServices": "← Back to services",
     "allTypes": "← All massage types",
     "browseOther": "Browse other types",
-    "availableDurations": "Available durations",
-    "durationHint": "Choose your length in the booking form — same transparent rates as always.",
+    "availableDurations": "Session rates",
+    "durationHint": "Choose your experience in the booking form. Starting from €70 for a 60-minute session — exact price depends on the massage type.",
     "durations": {
-      "m60": "60 min — 45€",
-      "m90": "90 min — 67.50€",
-      "m120": "120 min — 90€"
+      "relaxing60": "Relaxing — 60 min — €70",
+      "sports60": "Sports — 60 min — €80",
+      "targeted30": "Targeted — 30 min — €55",
+      "targeted60": "Targeted — 60 min — €85",
+      "premium120": "Premium Wellness — 120 min — €120"
     },
     "categories": {
       "relaxing": {

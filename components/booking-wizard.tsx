@@ -3616,6 +3616,11 @@ export default function BookingWizard({
                     </div>
                   ) : null}
                   <p className="mt-2">{t("atTime", { date, time: preferredTime })}</p>
+                  {service === "cleaning" || service === "massage" ? (
+                    <p className="mt-2 text-sm text-muted">
+                      {t(bookingReviewScheduleNoteKey(IS_PUBLIC_DEMO))}
+                    </p>
+                  ) : null}
                   {!IS_PUBLIC_DEMO ? (
                     <>
                       <p className="mt-1">
@@ -3750,4 +3755,13 @@ export default function BookingWizard({
       />
     </div>
   );
+}
+
+/** Review-step schedule note key — normal vs DEMO (no false callback promise in DEMO). */
+export function bookingReviewScheduleNoteKey(
+  isPublicDemo: boolean,
+): "preferredScheduleConfirmNote" | "demoPreferredScheduleConfirmNote" {
+  return isPublicDemo
+    ? "demoPreferredScheduleConfirmNote"
+    : "preferredScheduleConfirmNote";
 }

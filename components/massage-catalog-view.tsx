@@ -8,7 +8,14 @@ import {
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-const DURATION_KEYS = ["m60", "m90", "m120"] as const;
+/** Approved client-facing rates aligned with Massage v1 tariffs. */
+const RATE_KEYS = [
+  "relaxing60",
+  "sports60",
+  "targeted30",
+  "targeted60",
+  "premium120",
+] as const;
 
 export default function MassageCatalogView({
   onBack,
@@ -145,7 +152,7 @@ export default function MassageCatalogView({
                   {t("availableDurations")}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {DURATION_KEYS.map((key) => (
+                  {RATE_KEYS.map((key) => (
                     <span
                       key={key}
                       className="border border-mist bg-white/80 px-3.5 py-2 text-sm text-ink"

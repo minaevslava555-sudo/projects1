@@ -63,8 +63,8 @@
     },
     "massage": {
       "title": "Massagem",
-      "rateLabel": "45€ / hora",
-      "cardPrice": "Desde €45 / 60 min",
+      "rateLabel": "Desde €70 / 60 min",
+      "cardPrice": "Desde €70 / 60 min",
       "blurb": "Massagem profissional no conforto da sua casa.",
       "explore": "Explorar massagem",
       "imageAlt": "Massagem ao domicílio num interior residencial luminoso"
@@ -233,7 +233,7 @@
       },
       "massage": {
         "title": "Massagem",
-        "rateLabel": "45€ / hora"
+        "rateLabel": "Desde €70 / 60 min"
       }
     },
     "total": "Total",
@@ -409,10 +409,12 @@
     "continue": "Continuar",
     "sending": "A enviar...",
     "requestQuote": "Pedir orçamento",
-    "confirmPrice": "Confirmar — {price}",
+    "confirmPrice": "Solicitar reserva — {price}",
+    "preferredScheduleConfirmNote": "Entraremos em contacto para confirmar a data e a hora pretendidas.",
+    "demoPreferredScheduleConfirmNote": "Este é um modo de demonstração. Não será enviado nenhum pedido de reserva real.",
     "successEyebrow": "Pedido recebido",
     "thankYou": "Obrigado",
-    "successBody": "A sua referência de reserva é <ref>{orderRef}</ref>. Confirmaremos a visita em breve.",
+    "successBody": "A sua referência de reserva é <ref>{orderRef}</ref>. Entraremos em contacto para confirmar a data e a hora pretendidas.",
     "successRepairNote": "As reparações em casa são orçamentadas após avaliação — não foi cobrado qualquer valor na reserva.",
     "successEstimatedTotal": "Total estimado: {total}",
     "unresolvedAttemptBody": "Um envio anterior pode ainda estar a ser processado. Tente novamente com os mesmos dados, ou comece uma nova reserva.",
@@ -770,12 +772,14 @@
     "backToServices": "← Voltar aos serviços",
     "allTypes": "← Todos os tipos de massagem",
     "browseOther": "Ver outros tipos",
-    "availableDurations": "Durações disponíveis",
-    "durationHint": "Escolha a duração no formulário de reserva — as mesmas tarifas transparentes de sempre.",
+    "availableDurations": "Tarifas das sessões",
+    "durationHint": "Escolha a experiência no formulário de reserva. A partir de €70 para uma sessão de 60 minutos — o preço exacto depende do tipo de massagem.",
     "durations": {
-      "m60": "60 min — 45€",
-      "m90": "90 min — 67.50€",
-      "m120": "120 min — 90€"
+      "relaxing60": "Relaxante — 60 min — €70",
+      "sports60": "Desportiva — 60 min — €80",
+      "targeted30": "Focalizada — 30 min — €55",
+      "targeted60": "Focalizada — 60 min — €85",
+      "premium120": "Premium Wellness — 120 min — €120"
     },
     "categories": {
       "relaxing": {
