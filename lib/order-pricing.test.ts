@@ -112,57 +112,23 @@ test("resolveOrderPricing prepares cleaning price and snapshots", async () => {
   });
 });
 
-test("resolveOrderPricing prepares massage price and snapshots", async () => {
-  const book: ActivePricingBook = {
-    id: "11111111-1111-4111-8111-111111111111",
-    version: 2,
-    cleaningHourlyRateEuro: 20,
-    roomPlans: [
-      { rooms: 1, hours: 2, workers: 1 },
-      { rooms: 2, hours: 3, workers: 1 },
-      { rooms: 3, hours: 4, workers: 2 },
-      { rooms: 4, hours: 5, workers: 2 },
-      { rooms: 5, hours: 6, workers: 3 },
-      { rooms: 6, hours: 6, workers: 3 },
-    ],
-    massagePrices: [
-      { minutes: 60, priceEuro: 55, isActive: true },
-      { minutes: 90, priceEuro: 67.5, isActive: true },
-      { minutes: 120, priceEuro: 90, isActive: true },
-    ],
-  };
-
+test("resolveOrderPricing rejects legacy massage minutes for new orders", async () => {
   let loadCount = 0;
   const result = await resolveOrderPricing(
     { service: "massage", massageMinutes: 60 },
     async () => {
       loadCount += 1;
-      return book;
+      throw new Error("Pricing book must not load for legacy massage");
     },
   );
 
-  assert.equal(loadCount, 1);
-  assert.equal(result.ok, true);
-  if (!result.ok) {
+  assert.equal(loadCount, 0);
+  assert.equal(result.ok, false);
+  if (result.ok) {
     return;
   }
-
-  assert.equal(result.priced.mode, "fixed");
-  if (result.priced.mode !== "fixed") {
-    return;
-  }
-
-  assert.equal(result.priced.priceEuro, 55);
-  assert.equal(result.pricingConfigId, book.id);
-  assert.equal(result.pricingVersion, 2);
-  assert.equal(result.hourlyRateSnapshot, undefined);
-  assert.deepEqual(result.pricingSnapshot, {
-    service: "massage",
-    pricingConfigId: book.id,
-    pricingVersion: 2,
-    massageMinutes: 60,
-    priceEuro: 55,
-  });
+  assert.equal(result.status, 400);
+  assert.match(result.message, /massageVersion:\s*v1/i);
 });
 
 test("resolveOrderPricing keeps repair as quote without loading book", async () => {
@@ -191,10 +157,7 @@ test("resolveOrderPricing keeps repair as quote without loading book", async () 
 });
 
 test("resolveOrderPricing fails closed when pricing book is unavailable", async () => {
-  const cases = [
-    { service: "cleaning" as const, rooms: 2 },
-    { service: "massage" as const, massageMinutes: 60 },
-  ];
+  const cases = [{ service: "cleaning" as const, rooms: 2 }];
 
   for (const input of cases) {
     let loadCount = 0;
@@ -239,11 +202,13 @@ test("resolveOrderPricing rejects invalid inputs before loading book", async () 
     },
     {
       input: { service: "massage" as const, massageMinutes: 75 },
-      message: "Укажите длительность сеанса",
+      message:
+        "Укажите massageVersion: v1. Устаревшие заказы массажа недоступны",
     },
     {
       input: { service: "massage" as const, massageMinutes: undefined },
-      message: "Укажите длительность сеанса",
+      message:
+        "Укажите massageVersion: v1. Устаревшие заказы массажа недоступны",
     },
   ];
 

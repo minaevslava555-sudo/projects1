@@ -6,6 +6,10 @@ export type MassageMinutes = 60 | 90 | 120;
 
 export const HOURLY_RATE_EURO = 20;
 
+/**
+ * Legacy duration table kept for historical fixtures / display helpers only.
+ * New massage bookings must use Massage v1 (`MASSAGE_V1_TARIFFS`) — never this list.
+ */
 export const MASSAGE_OPTIONS: Array<{
   minutes: MassageMinutes;
   price: number;
@@ -602,15 +606,10 @@ export function resolveBookingPricing(input: {
     };
   }
 
-  const minutes = input.massageMinutes;
-  if (minutes == null || !isMassageMinutes(minutes)) {
-    return { error: "Укажите длительность сеанса" };
-  }
-  const price = massagePriceEuro(minutes);
-  if (price == null) {
-    return { error: "Укажите длительность сеанса" };
-  }
-  return { mode: "fixed", priceEuro: price, massageMinutes: minutes };
+  // Fail-closed for new bookings: use Massage v1 pricing path instead.
+  return {
+    error: "Укажите massageVersion: v1. Устаревшие заказы массажа недоступны",
+  };
 }
 
 export function formatEuro(value: number) {

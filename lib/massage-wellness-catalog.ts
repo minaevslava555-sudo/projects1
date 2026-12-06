@@ -1,6 +1,7 @@
 /**
  * Massage & Wellness v1 — code-first shared catalog (client + server).
- * Prices in integer cents. Legacy MASSAGE_OPTIONS / pricing book stay separate.
+ * Prices in integer cents. Sole source for new massage bookings.
+ * Legacy MASSAGE_OPTIONS / pricing-book minutes rows are historical only.
  */
 
 export const MASSAGE_V1_CATALOG_VERSION = "v1" as const;

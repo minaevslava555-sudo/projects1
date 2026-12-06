@@ -52,6 +52,7 @@ export default function ServiceDetailView({
   );
 
   if (service === "massage") {
+    // Browse catalog always; booking itself is gated in the wizard (v1-only / fail-closed).
     if (MASSAGE_V1_UI_ENABLED) {
       return (
         <MassageWellnessView

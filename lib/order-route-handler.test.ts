@@ -3026,6 +3026,9 @@ test("Massage v1 rejected when orders flag off", async () => {
   const previous = process.env.MASSAGE_V1_ORDERS_ENABLED;
   delete process.env.MASSAGE_V1_ORDERS_ENABLED;
   try {
+    let claimCalls = 0;
+    let releaseCalls = 0;
+    let pricingCalls = 0;
     const fakeDeps = {
       cleanupOrphanRepairPhotos: async () => ({ drafts: 0, files: 0 }),
       clientIpFromHeaders: () => "127.0.0.1",
@@ -3034,10 +3037,18 @@ test("Massage v1 rejected when orders flag off", async () => {
       normalizeIdempotencyKey: (value: unknown) =>
         typeof value === "string" && value.trim() ? value.trim() : null,
       getIdempotentOrder: async () => null,
+      // Admission runs before claim for massage — claim must stay zero.
       claimIdempotencyKeyWithToken: async () => {
-        throw new Error("must not claim");
+        claimCalls += 1;
+        return {
+          status: "claimed" as const,
+          claimPayload: '{"id":"__pending__"}',
+        };
       },
-      releasePendingIdempotencyKey: async () => true,
+      releasePendingIdempotencyKey: async () => {
+        releaseCalls += 1;
+        return true;
+      },
       finalizePendingIdempotencyKey: async () => "finalized" as const,
       storeIdempotentOrder: async () => undefined,
       verifyDraftToken: () => ({
@@ -3048,7 +3059,10 @@ test("Massage v1 rejected when orders flag off", async () => {
       isDraftConsumed: async () => false,
       assertPhotosBelongToDraft: async () => ({ ok: true as const }),
       markDraftConsumed: async () => undefined,
-      resolveOrderPricing: realResolveOrderPricing,
+      resolveOrderPricing: async () => {
+        pricingCalls += 1;
+        throw new Error("pricing must not run when orders flag off");
+      },
       generateOrderRef: () => "HV-MW",
       saveOrderToSupabase: async () => {
         throw new Error("must not save");
@@ -3069,6 +3083,9 @@ test("Massage v1 rejected when orders flag off", async () => {
     const body = (await response.json()) as { ok: boolean; error?: string };
     assert.equal(body.ok, false);
     assert.match(String(body.error), /Massage v1/i);
+    assert.equal(claimCalls, 0);
+    assert.equal(releaseCalls, 0);
+    assert.equal(pricingCalls, 0);
   } finally {
     if (previous === undefined) {
       delete process.env.MASSAGE_V1_ORDERS_ENABLED;
@@ -3180,15 +3197,11 @@ test("enabled Massage v1 POST saves snapshot and notifies", async () => {
 test("enabled Massage v1 rejects equipment when equipment flag off", async () => {
   await withMassageV1Enabled(async () => {
     delete process.env.MASSAGE_V1_EQUIPMENT_BOOKABLE;
+    let claimCalls = 0;
+    let releaseCalls = 0;
     let saveCalls = 0;
-    const claimPayload = JSON.stringify({
-      id: "__pending__",
-      orderRef: "",
-      pricingMode: "fixed",
-      priceEuro: null,
-      telegramOk: false,
-      claimToken: "mw-claim-2",
-    });
+    let notifyCalls = 0;
+    let pricingCalls = 0;
     const fakeDeps = {
       cleanupOrphanRepairPhotos: async () => ({ drafts: 0, files: 0 }),
       clientIpFromHeaders: () => "127.0.0.1",
@@ -3197,11 +3210,17 @@ test("enabled Massage v1 rejects equipment when equipment flag off", async () =>
       normalizeIdempotencyKey: (value: unknown) =>
         typeof value === "string" && value.trim() ? value.trim() : null,
       getIdempotentOrder: async () => null,
-      claimIdempotencyKeyWithToken: async () => ({
-        status: "claimed" as const,
-        claimPayload,
-      }),
-      releasePendingIdempotencyKey: async () => true,
+      claimIdempotencyKeyWithToken: async () => {
+        claimCalls += 1;
+        return {
+          status: "claimed" as const,
+          claimPayload: '{"id":"__pending__"}',
+        };
+      },
+      releasePendingIdempotencyKey: async () => {
+        releaseCalls += 1;
+        return true;
+      },
       finalizePendingIdempotencyKey: async () => "finalized" as const,
       storeIdempotentOrder: async () => undefined,
       verifyDraftToken: () => ({
@@ -3212,14 +3231,19 @@ test("enabled Massage v1 rejects equipment when equipment flag off", async () =>
       isDraftConsumed: async () => false,
       assertPhotosBelongToDraft: async () => ({ ok: true as const }),
       markDraftConsumed: async () => undefined,
-      resolveOrderPricing: realResolveOrderPricing,
+      resolveOrderPricing: async () => {
+        pricingCalls += 1;
+        throw new Error("pricing must not run after business reject");
+      },
       generateOrderRef: () => "HV-MW02",
       saveOrderToSupabase: async () => {
         saveCalls += 1;
         return { id: "x", orderRef: "HV-MW02" };
       },
       findOrderByIdempotencyKey: async () => null,
-      notifyAdminAboutOrder: async () => undefined,
+      notifyAdminAboutOrder: async () => {
+        notifyCalls += 1;
+      },
     } satisfies OrderRouteDeps;
 
     const response = await handleOrderPost(
@@ -3235,7 +3259,11 @@ test("enabled Massage v1 rejects equipment when equipment flag off", async () =>
       fakeDeps,
     );
     assert.equal(response.status, 400);
+    assert.equal(claimCalls, 0);
+    assert.equal(releaseCalls, 0);
     assert.equal(saveCalls, 0);
+    assert.equal(notifyCalls, 0);
+    assert.equal(pricingCalls, 0);
   });
 });
 

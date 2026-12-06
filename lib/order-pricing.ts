@@ -9,7 +9,6 @@ import {
   CLEANING_V1_MIN_PRICE_EURO,
   calculateCleaningV1Price,
   cleaningV1AddonsHaveWork,
-  isMassageMinutes,
   parseCleaningV1PriceInput,
   type CleaningV1AddonCounts,
   type CleaningV1RoomCounts,
@@ -252,42 +251,21 @@ export async function resolveOrderPricing(
     return resolveMassageV1Pricing(input);
   }
 
-  const massageMinutes = input.massageMinutes;
-  if (massageMinutes == null || !isMassageMinutes(massageMinutes)) {
-    return { ok: false, status: 400, message: "Укажите длительность сеанса" };
-  }
-
-  let book: ActivePricingBook;
-  try {
-    book = await loadBook();
-  } catch {
-    return { ok: false, status: 502, message: BOOK_UNAVAILABLE };
-  }
-
-  const resolved = resolveBookingPricingFromBook(book, {
-    service: "massage",
-    massageMinutes,
-  });
-  if ("error" in resolved || resolved.mode !== "fixed") {
-    return { ok: false, status: 502, message: BOOK_UNAVAILABLE };
-  }
-
+  // Fail-closed: legacy minutes-based massage must not price new orders.
+  // Historical snapshots / pricing-book rows remain for ops display only.
   return {
-    ok: true,
-    priced: resolved,
-    pricingConfigId: book.id,
-    pricingVersion: book.version,
-    pricingSnapshot: {
-      service: "massage",
-      pricingConfigId: book.id,
-      pricingVersion: book.version,
-      massageMinutes: resolved.massageMinutes,
-      priceEuro: resolved.priceEuro,
-    },
+    ok: false,
+    status: 400,
+    message:
+      "Укажите massageVersion: v1. Устаревшие заказы массажа недоступны",
   };
 }
 
-function resolveMassageV1Pricing(
+/**
+ * Shared Massage v1 admission + quote. Pure catalog math with caller-supplied
+ * bookable flags — used both for pre-claim business admission and pricing.
+ */
+export function resolveMassageV1Pricing(
   input: ResolveOrderPricingInput,
 ): ResolveOrderPricingSuccess | ResolveOrderPricingFailure {
   if (input.massageMinutes != null) {

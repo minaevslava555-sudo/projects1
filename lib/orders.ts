@@ -3,9 +3,87 @@ import { assertSupabaseServiceKey, getSupabaseServer } from "@/lib/supabase/serv
 import type { OrderRecord } from "@/lib/booking-types";
 import { generateOrderRef } from "@/lib/order-ref";
 
+/**
+ * Civil YYYY-MM-DD calendar validity for service_date.
+ * Does not use JS Date normalization (which would accept 2026-02-30 as Mar 2).
+ * Compatible with PostgreSQL `date` for 4-digit Gregorian years 0001–9999.
+ * Europe/Lisbon is the business timezone for interpreting the civil day — this
+ * helper validates the calendar components of that civil string only.
+ */
+export function isValidCivilServiceDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    return false;
+  }
+  // Reject year 0000 (not a Gregorian booking year); 4-digit cap matches input format.
+  if (year < 1 || year > 9999) return false;
+  if (month < 1 || month > 12) return false;
+  if (day < 1) return false;
+
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth =
+    month === 2
+      ? leap
+        ? 29
+        : 28
+      : month === 4 || month === 6 || month === 9 || month === 11
+        ? 30
+        : 31;
+
+  return day <= daysInMonth;
+}
+
 function parseServiceDate(value: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  if (!isValidCivilServiceDate(value)) return null;
   return value;
+}
+
+/**
+ * PostgreSQL `text` / `jsonb` string scalar representability.
+ * Rejects U+0000 (PG refuses null bytes) and unpaired UTF-16 surrogates.
+ * Does not restrict valid Unicode (Portuguese diacritics, Cyrillic, supplementary).
+ */
+export function isPostgresTextRepresentable(value: string): boolean {
+  if (value.includes("\u0000")) return false;
+
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= value.length) return false;
+      const low = value.charCodeAt(i + 1);
+      if (low < 0xdc00 || low > 0xdfff) return false;
+      i += 1;
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) return false;
+  }
+  return true;
+}
+
+/** Walk JSON-compatible values destined for jsonb / nested text. */
+export function isPostgresJsonValueRepresentable(value: unknown): boolean {
+  if (value === null) return true;
+  if (typeof value === "string") return isPostgresTextRepresentable(value);
+  if (typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) {
+    return value.every((item) => isPostgresJsonValueRepresentable(item));
+  }
+  if (typeof value === "object") {
+    for (const [key, nested] of Object.entries(
+      value as Record<string, unknown>,
+    )) {
+      if (!isPostgresTextRepresentable(key)) return false;
+      if (!isPostgresJsonValueRepresentable(nested)) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 function mapSaveError(message: string): Error {

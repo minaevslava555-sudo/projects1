@@ -350,6 +350,8 @@
     "massageV1TargetedDuration": "Duração",
     "massageV1PreviewHint": "Massage & Wellness está em pré-visualização. O envio permanece desativado até ser autorizado.",
     "massageV1PreviewSubmitDisabled": "Só pré-visualização — envio desativado",
+    "massageBookingUnavailable": "A reserva de massagem está temporariamente indisponível",
+    "massageBookingUnavailableHint": "Pode continuar a consultar as experiências e tarifas. A reserva online reabre quando o Massage v1 estiver activo.",
     "massageV1SummaryTariff": "Experiência: {tariff}",
     "massageV1SummaryVisit": "Sessão total: {minutes} min · {total}",
     "massageV1Tariffs": {
@@ -427,6 +429,7 @@
       "cleaningV1PreviewOnly": "A reserva Cleaning v1 está apenas em pré-visualização. O envio ainda não está disponível — use a reserva por número de divisões por agora, ou volte mais tarde.",
       "massageV1Incomplete": "Escolha uma experiência de massagem para continuar",
       "massageV1PreviewOnly": "A reserva Massage & Wellness está apenas em pré-visualização. O envio ainda não está disponível.",
+      "massageBookingUnavailable": "A reserva de massagem está temporariamente indisponível. Os preços antigos por duração já não são aceites.",
       "chooseDate": "Escolha uma data",
       "chooseTime": "Escolha uma hora preferida",
       "addressRequired": "Introduza a morada e a cidade",

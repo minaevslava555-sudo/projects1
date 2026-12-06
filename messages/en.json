@@ -350,6 +350,8 @@
     "massageV1TargetedDuration": "Duration",
     "massageV1PreviewHint": "Massage & Wellness booking is in preview. Submission stays disabled until enabled.",
     "massageV1PreviewSubmitDisabled": "Preview only — submit disabled",
+    "massageBookingUnavailable": "Massage booking is temporarily unavailable",
+    "massageBookingUnavailableHint": "You can still browse massage experiences and rates. Online booking will reopen once Massage v1 is enabled.",
     "massageV1SummaryTariff": "Experience: {tariff}",
     "massageV1SummaryVisit": "Total session: {minutes} min · {total}",
     "massageV1Tariffs": {
@@ -427,6 +429,7 @@
       "cleaningV1PreviewOnly": "Cleaning v1 booking is in preview only. Submission is not available yet — please use the standard room booking for now, or check back later.",
       "massageV1Incomplete": "Choose a massage experience to continue",
       "massageV1PreviewOnly": "Massage & Wellness booking is in preview only. Submission is not available yet.",
+      "massageBookingUnavailable": "Massage booking is temporarily unavailable. Legacy duration pricing is no longer accepted.",
       "chooseDate": "Choose a date",
       "chooseTime": "Choose a preferred time",
       "addressRequired": "Enter street address and city",

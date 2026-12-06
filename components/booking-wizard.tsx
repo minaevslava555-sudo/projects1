@@ -28,14 +28,12 @@ import {
   CLEANING_V1_ROOM_KEYS,
   EMPTY_CLEANING_V1_ADDONS,
   EMPTY_CLEANING_V1_ROOMS,
-  MASSAGE_OPTIONS,
   buildTimeSlots,
   calculateCleaningV1Price,
   cleaningPlan,
   cleaningPriceEuro,
   cleaningV1AddonsHaveWork,
   formatEuro,
-  massagePriceEuro,
   type BookingService,
   type CleaningV1AddonCounts,
   type CleaningV1AddonId,
@@ -265,7 +263,8 @@ type ErrorCode =
   | "cleaningV1Incomplete"
   | "cleaningV1PreviewOnly"
   | "massageV1Incomplete"
-  | "massageV1PreviewOnly";
+  | "massageV1PreviewOnly"
+  | "massageBookingUnavailable";
 
 type WizardError =
   | { kind: "code"; code: ErrorCode; values?: Record<string, string | number> }
@@ -636,7 +635,8 @@ export default function BookingWizard({
     if (isMassageV1Booking) {
       return massageV1Estimate?.priceEuro ?? null;
     }
-    if (service === "massage") return massagePriceEuro(massageMinutes) ?? 45;
+    // Legacy duration pricing removed — no new bookings without Massage v1 UI.
+    if (service === "massage") return null;
     if (service === "cleaning") {
       return rooms == null ? null : cleaningPriceEuro(rooms);
     }
@@ -1254,6 +1254,9 @@ export default function BookingWizard({
       if (service === "repair" && problemDescription.trim().length < 10) {
         return "repairDetail";
       }
+      if (service === "massage" && !MASSAGE_V1_UI_ENABLED) {
+        return "massageBookingUnavailable";
+      }
       if (isMassageV1Booking && massageTariffId == null) {
         return "massageV1Incomplete";
       }
@@ -1510,13 +1513,20 @@ export default function BookingWizard({
       return;
     }
 
+    if (service === "massage" && !MASSAGE_V1_UI_ENABLED) {
+      setErrorCode("massageBookingUnavailable");
+      navigateToStep(STEPS.indexOf("configure"));
+      return;
+    }
+
     if (isMassageV1Booking) {
       if (massageTariffId == null) {
         setErrorCode("massageV1Incomplete");
         navigateToStep(STEPS.indexOf("configure"));
         return;
       }
-      if (isMassageV1PreviewOnly) {
+      // Preview-only blocks real submits; DEMO local simulation stays allowed.
+      if (isMassageV1PreviewOnly && !IS_PUBLIC_DEMO) {
         setErrorCode("massageV1PreviewOnly");
         navigateToStep(STEPS.indexOf("configure"));
         return;
@@ -3095,34 +3105,13 @@ export default function BookingWizard({
                   ) : null}
                 </div>
               ) : (
-                <div>
-                  <p className="mb-2 text-sm font-medium text-ink">
-                    {t("sessionDuration")}
+                <div className="space-y-3 rounded-[12px] border border-mist bg-white/70 px-4 py-4">
+                  <p className="text-sm font-medium text-ink">
+                    {t("massageBookingUnavailable")}
                   </p>
-                  <div className="grid gap-2">
-                    {MASSAGE_OPTIONS.map((option) => {
-                      const active = massageMinutes === option.minutes;
-                      return (
-                        <button
-                          key={option.minutes}
-                          type="button"
-                          onClick={() => setMassageMinutes(option.minutes)}
-                          className={`havenly-control flex items-center justify-between border px-4 py-3 text-left transition ${
-                            active
-                              ? "border-olive bg-olive/10 text-ink"
-                              : "border-mist bg-white text-ink hover:border-olive"
-                          }`}
-                        >
-                          <span className="font-medium">
-                            {t("minutes", { count: option.minutes })}
-                          </span>
-                          <span className="font-display text-lg font-bold">
-                            {formatEuro(option.price)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="text-sm leading-relaxed text-muted">
+                    {t("massageBookingUnavailableHint")}
+                  </p>
                 </div>
               )
             ) : null}
@@ -3681,6 +3670,9 @@ export default function BookingWizard({
                           ? !cleaningV1ConfigReady
                           : rooms == null)) ||
                       (service === "massage" &&
+                        step === "configure" &&
+                        !MASSAGE_V1_UI_ENABLED) ||
+                      (service === "massage" &&
                         isMassageV1Booking &&
                         !massageV1ConfigReady)
                     }
@@ -3695,7 +3687,8 @@ export default function BookingWizard({
                       sending ||
                       hasUploadingPhotos ||
                       isCleaningV1PreviewOnly ||
-                      isMassageV1PreviewOnly ||
+                      (isMassageV1PreviewOnly && !IS_PUBLIC_DEMO) ||
+                      (service === "massage" && !MASSAGE_V1_UI_ENABLED) ||
                       (!IS_PUBLIC_DEMO &&
                         service === "repair" &&
                         hasFailedPhotos) ||
@@ -3710,23 +3703,25 @@ export default function BookingWizard({
                       ? t("sending")
                       : isCleaningV1PreviewOnly
                         ? t("cleaningV1PreviewSubmitDisabled")
-                        : isMassageV1PreviewOnly
+                        : isMassageV1PreviewOnly && !IS_PUBLIC_DEMO
                           ? t("massageV1PreviewSubmitDisabled")
-                          : service === "repair" ||
-                              (isCleaningV1Booking &&
-                                cleaningV1Estimate?.status === "quote")
-                            ? t("requestQuote")
-                            : t("confirmPrice", {
-                                price: formatEuro(
-                                  isCleaningV1Booking &&
-                                    cleaningV1Estimate?.status === "fixed" &&
-                                    cleaningV1Estimate.result
-                                      .customerPriceEuro != null
-                                    ? cleaningV1Estimate.result
-                                        .customerPriceEuro
-                                    : (total ?? 0),
-                                ),
-                              })}
+                          : service === "massage" && !MASSAGE_V1_UI_ENABLED
+                            ? t("massageBookingUnavailable")
+                            : service === "repair" ||
+                                (isCleaningV1Booking &&
+                                  cleaningV1Estimate?.status === "quote")
+                              ? t("requestQuote")
+                              : t("confirmPrice", {
+                                  price: formatEuro(
+                                    isCleaningV1Booking &&
+                                      cleaningV1Estimate?.status === "fixed" &&
+                                      cleaningV1Estimate.result
+                                        .customerPriceEuro != null
+                                      ? cleaningV1Estimate.result
+                                          .customerPriceEuro
+                                      : (total ?? 0),
+                                  ),
+                                })}
                   </button>
                 )}
               </div>

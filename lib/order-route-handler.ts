@@ -19,6 +19,7 @@ import {
   type CleaningV1RoomCounts,
   type CleaningV1Type,
   cleaningV1AddonsHaveWork,
+  isMassageMinutes,
   isValidPreferredTime,
   parseCleaningV1PriceInput,
 } from "@/lib/booking-pricing";
@@ -33,10 +34,17 @@ import {
   type MassageV1PriceResult,
 } from "@/lib/massage-wellness-pricing";
 import { buildOrderRequestFingerprint } from "@/lib/order-request-fingerprint";
-import { resolveOrderPricing } from "@/lib/order-pricing";
+import {
+  resolveMassageV1Pricing,
+  resolveOrderPricing,
+  type ResolveOrderPricingSuccess,
+} from "@/lib/order-pricing";
 import { generateOrderRef } from "@/lib/order-ref";
 import {
   findOrderByIdempotencyKey,
+  isPostgresJsonValueRepresentable,
+  isPostgresTextRepresentable,
+  isValidCivilServiceDate,
   OrderIdempotencyConflictError,
   saveOrderToSupabase,
 } from "@/lib/orders";
@@ -378,13 +386,23 @@ export function parseCleaningV1OrderFields(
   };
 }
 
+export type ParseMassageV1OrderFieldsOptions = {
+  /**
+   * `fingerprint` — structural shape for idempotent replay digests (no live
+   * quote-revision gate). `admit` — full gate for creating a new order.
+   */
+  phase?: "fingerprint" | "admit";
+};
+
 /**
- * Isolated Massage v1 order-field parser. Wired into handleOrderPost behind
- * MASSAGE_V1_ORDERS_ENABLED; rejects mixed legacy minutes/category.
+ * Isolated Massage v1 order-field parser.
+ * Fingerprint phase must stay stable for replay; admit phase enforces live gates.
  */
 export function parseMassageV1OrderFields(
   raw: unknown,
+  options?: ParseMassageV1OrderFieldsOptions,
 ): ParseMassageV1OrderFieldsResult {
+  const phase = options?.phase ?? "admit";
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, error: "Некорректные поля Massage v1" };
   }
@@ -428,17 +446,19 @@ export function parseMassageV1OrderFields(
     }
   }
 
-  if (!Object.prototype.hasOwnProperty.call(record, "massageQuoteRevision")) {
-    return { ok: false, error: "Укажите версию тарифов массажа" };
-  }
-  if (
-    typeof record.massageQuoteRevision !== "string" ||
-    record.massageQuoteRevision.trim() !== MASSAGE_V1_QUOTE_REVISION
-  ) {
-    return {
-      ok: false,
-      error: "Тарифы обновились. Обновите расчёт и подтвердите снова",
-    };
+  if (phase === "admit") {
+    if (!Object.prototype.hasOwnProperty.call(record, "massageQuoteRevision")) {
+      return { ok: false, error: "Укажите версию тарифов массажа" };
+    }
+    if (
+      typeof record.massageQuoteRevision !== "string" ||
+      record.massageQuoteRevision.trim() !== MASSAGE_V1_QUOTE_REVISION
+    ) {
+      return {
+        ok: false,
+        error: "Тарифы обновились. Обновите расчёт и подтвердите снова",
+      };
+    }
   }
 
   const priced = parseMassageV1PriceInput({
@@ -454,18 +474,144 @@ export function parseMassageV1OrderFields(
     return { ok: false, error: "Invalid massage tariff" };
   }
 
+  const quoteRevision =
+    phase === "admit"
+      ? MASSAGE_V1_QUOTE_REVISION
+      : typeof record.massageQuoteRevision === "string" &&
+          record.massageQuoteRevision.trim() !== ""
+        ? record.massageQuoteRevision.trim()
+        : MASSAGE_V1_QUOTE_REVISION;
+
   return {
     ok: true,
     value: {
       massageVersion: "v1",
       massageTariffId: priced.value.tariffId,
-      massageQuoteRevision: MASSAGE_V1_QUOTE_REVISION,
+      massageQuoteRevision: quoteRevision,
       ...(priced.value.wellnessEquipmentIds != null &&
       priced.value.wellnessEquipmentIds.length > 0
         ? { wellnessEquipmentIds: [...priced.value.wellnessEquipmentIds] }
         : {}),
     },
   };
+}
+
+/**
+ * User/server strings that become projects1_orders text (or jsonb string
+ * scalars) on the Massage v1 insert path. Reject unrepresentable values before
+ * Redis claim — PostgreSQL refuses U+0000 in text/jsonb.
+ */
+function massageInsertTextsRepresentable(
+  fields: ValidatedBookingFields,
+  idempotencyKey: string,
+): boolean {
+  const texts: Array<string | null | undefined> = [
+    fields.name,
+    fields.phone,
+    fields.date,
+    fields.preferredTime,
+    fields.streetAddress,
+    fields.city,
+    fields.apartmentFloor,
+    fields.accessInstructions,
+    fields.details,
+    idempotencyKey,
+  ];
+  for (const text of texts) {
+    if (text == null) continue;
+    if (!isPostgresTextRepresentable(text)) return false;
+  }
+  return true;
+}
+
+/**
+ * Live admission for *new* massage writes — after fingerprint + idempotent replay,
+ * before Redis claim. Runs the same resolveMassageV1Pricing path as final quote
+ * so deterministic business rejects never create a pending claim.
+ */
+function admitNewMassageOrder(
+  raw: Record<string, unknown>,
+  fields: ValidatedBookingFields,
+  idempotencyKey: string,
+):
+  | { ok: true; pricing: ResolveOrderPricingSuccess }
+  | { ok: false; message: string; status: number } {
+  if (fields.service !== "massage") {
+    return {
+      ok: false,
+      message: "admitNewMassageOrder only applies to massage",
+      status: 500,
+    };
+  }
+
+  if (!fields.massageV1) {
+    return {
+      ok: false,
+      message:
+        "Укажите massageVersion: v1. Устаревшие заказы массажа недоступны",
+      status: 400,
+    };
+  }
+
+  if (!isMassageV1OrdersEnabled()) {
+    return {
+      ok: false,
+      message: "Massage v1 пока недоступна",
+      status: 400,
+    };
+  }
+
+  // Calendar civil date (not regex-only): invalid days must not reach Redis claim
+  // or PostgreSQL `date` insert. Historical fingerprint/replay bypasses this path.
+  if (!isValidCivilServiceDate(fields.date)) {
+    return { ok: false, message: "Укажите корректную дату", status: 400 };
+  }
+
+  // PG text/jsonb representability (U+0000, unpaired surrogates) — fail closed,
+  // never strip. Does not alter fingerprint inputs for admissible payloads.
+  if (!massageInsertTextsRepresentable(fields, idempotencyKey)) {
+    return {
+      ok: false,
+      message: "Некорректные символы в данных заказа",
+      status: 400,
+    };
+  }
+
+  const admitted = parseMassageV1OrderFields(raw, { phase: "admit" });
+  if (!admitted.ok) {
+    return { ok: false, message: admitted.error, status: 400 };
+  }
+
+  // Full commercial gate via shared calculator (tariff, premium, equipment, combos).
+  const priced = resolveMassageV1Pricing({
+    service: "massage",
+    massageVersion: "v1",
+    massageV1: {
+      tariffId: admitted.value.massageTariffId,
+      ...(admitted.value.wellnessEquipmentIds != null &&
+      admitted.value.wellnessEquipmentIds.length > 0
+        ? { wellnessEquipmentIds: admitted.value.wellnessEquipmentIds }
+        : {}),
+      equipmentBookable: isMassageV1EquipmentBookable(),
+      premiumWellnessBookable: isMassageV1PremiumWellnessBookable(),
+    },
+  });
+  if (!priced.ok) {
+    return { ok: false, message: priced.message, status: priced.status };
+  }
+
+  if (
+    priced.pricingSnapshot != null &&
+    !isPostgresJsonValueRepresentable(priced.pricingSnapshot)
+  ) {
+    return {
+      ok: false,
+      message: "Некорректные символы в данных заказа",
+      status: 400,
+    };
+  }
+
+  return { ok: true, pricing: priced };
 }
 
 function jsonError(message: string, status: number) {
@@ -724,15 +870,13 @@ function parseValidatedBookingFields(
   }
 
   if (service === "massage") {
+    // Structural only — matches baseline c2b930b normalization for fingerprints:
+    // massageVersion === "v1" → v1 fields; otherwise (absent / "v0" / other) treat as
+    // legacy minutes when v1-only fields are absent. Live gates: admitNewMassageOrder.
     if (raw.massageVersion === "v1") {
-      if (!isMassageV1OrdersEnabled()) {
-        return {
-          ok: false,
-          message: "Massage v1 пока недоступна",
-          status: 400,
-        };
-      }
-      const parsedV1 = parseMassageV1OrderFields(raw);
+      const parsedV1 = parseMassageV1OrderFields(raw, {
+        phase: "fingerprint",
+      });
       if (!parsedV1.ok) {
         return { ok: false, message: parsedV1.error, status: 400 };
       }
@@ -749,6 +893,18 @@ function parseValidatedBookingFields(
         message: "Укажите massageVersion: v1 для полей Massage v1",
         status: 400,
       };
+    } else {
+      // Legacy / non-v1 version (e.g. "v0") — minutes feed historical fingerprint only.
+      if (
+        validatedMassageMinutes == null ||
+        !isMassageMinutes(validatedMassageMinutes)
+      ) {
+        return {
+          ok: false,
+          message: "Укажите длительность сеанса",
+          status: 400,
+        };
+      }
     }
   }
 
@@ -914,6 +1070,58 @@ export async function handleOrderPost(
       );
     }
 
+    // Massage: read-only durable recovery + full business admission BEFORE any
+    // Redis claim so deterministic rejects never leave a pending key / need release.
+    let admittedMassagePricing: ResolveOrderPricingSuccess | null = null;
+    if (service === "massage") {
+      const earlyDraftToken =
+        asTrimmedString(raw.draftToken, 1024) ||
+        request.headers.get("x-booking-draft-token");
+      const earlyDraft = deps.verifyDraftToken(earlyDraftToken);
+      if (earlyDraft.ok) {
+        const durable = await deps.findOrderByIdempotencyKey(idempotencyKey);
+        if (
+          durable &&
+          durable.requestFingerprint != null &&
+          durable.requestFingerprint === requestFingerprint
+        ) {
+          const cached = await deps.getIdempotentOrder(idempotencyKey);
+          return Response.json({
+            ok: true,
+            ...replayFromPersistedOrder(durable, cached),
+          });
+        }
+      }
+
+      const massageAdmit = admitNewMassageOrder(
+        raw,
+        {
+          name,
+          phone,
+          service,
+          date,
+          preferredTime,
+          streetAddress,
+          city,
+          apartmentFloor,
+          accessInstructions,
+          details,
+          problemDescription,
+          massageCategory,
+          rooms,
+          massageMinutes,
+          repairPhotoPaths,
+          cleaningV1,
+          massageV1,
+        },
+        idempotencyKey,
+      );
+      if (!massageAdmit.ok) {
+        return jsonError(massageAdmit.message, massageAdmit.status);
+      }
+      admittedMassagePricing = massageAdmit.pricing;
+    }
+
     const claim = await deps.claimIdempotencyKeyWithToken(
       idempotencyKey,
       pendingPlaceholder(),
@@ -993,38 +1201,30 @@ export async function handleOrderPost(
       return failBeforeSave(bound.error, 400);
     }
 
-    const pricingResult = await deps.resolveOrderPricing(
-      cleaningV1
-        ? {
-            service: "cleaning",
-            cleaningPricingVersion: "v1",
-            cleaningV1: {
-              roomCounts: cleaningV1.roomCounts,
-              cleaningType: cleaningV1.cleaningType,
-              ...(cleaningV1.addons != null
-                ? { addons: cleaningV1.addons }
-                : {}),
-            },
-          }
-        : massageV1
-          ? {
-              service: "massage",
-              massageVersion: "v1",
-              massageV1: {
-                tariffId: massageV1.massageTariffId,
-                ...(massageV1.wellnessEquipmentIds != null
-                  ? { wellnessEquipmentIds: massageV1.wellnessEquipmentIds }
-                  : {}),
-                equipmentBookable: isMassageV1EquipmentBookable(),
-                premiumWellnessBookable: isMassageV1PremiumWellnessBookable(),
-              },
-            }
-          : {
-              service,
-              rooms: rooms ?? undefined,
-              massageMinutes: massageMinutes ?? undefined,
-            },
-    );
+    // Massage: reuse immutable pre-claim admission quote — do not re-run
+    // commercial rules after claim (avoids deterministic business reject + release).
+    const pricingResult =
+      admittedMassagePricing != null
+        ? admittedMassagePricing
+        : await deps.resolveOrderPricing(
+            cleaningV1
+              ? {
+                  service: "cleaning",
+                  cleaningPricingVersion: "v1",
+                  cleaningV1: {
+                    roomCounts: cleaningV1.roomCounts,
+                    cleaningType: cleaningV1.cleaningType,
+                    ...(cleaningV1.addons != null
+                      ? { addons: cleaningV1.addons }
+                      : {}),
+                  },
+                }
+              : {
+                  service,
+                  rooms: rooms ?? undefined,
+                  massageMinutes: massageMinutes ?? undefined,
+                },
+          );
     if (!pricingResult.ok) {
       return failBeforeSave(pricingResult.message, pricingResult.status);
     }
