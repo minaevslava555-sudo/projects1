@@ -1,6 +1,6 @@
 import type { PricingMode } from "@/lib/booking-pricing";
 import { getSupabaseServer } from "@/lib/supabase/server";
-import { isTelegramNotifyDisabled } from "@/lib/telegram-runtime";
+import { shouldSendCommercialTelegramNotify } from "@/lib/telegram-runtime";
 
 const REPAIR_PHOTOS_BUCKET = "repair-order-photos";
 const MAX_REPAIR_PHOTOS = 5;
@@ -15,7 +15,7 @@ export type OrderNotification = {
   pricingMode: PricingMode;
   priceEuro: number | null;
   orderRef: string;
-  /** Supabase order id — enables ops inline buttons + telegram_notified_at. */
+  /** Supabase order id — telegram_notified_at after successful send. */
   orderId?: string;
   date?: string;
   preferredTime?: string;
@@ -322,7 +322,7 @@ async function sendMediaGroup(
 
 /** Лёгкая отправка без импорта bot/ — безопаснее для Vercel serverless. */
 export async function notifyAdminAboutOrder(order: OrderNotification) {
-  if (isTelegramNotifyDisabled()) {
+  if (!shouldSendCommercialTelegramNotify()) {
     return;
   }
 
@@ -338,17 +338,6 @@ export async function notifyAdminAboutOrder(order: OrderNotification) {
 
   const text = buildOrderMessage(order);
   const messageUrl = `https://api.telegram.org/bot${token}/sendMessage`;
-  const replyMarkup = order.orderId
-    ? {
-        inline_keyboard: [
-          [
-            { text: "Открыть", callback_data: `o:view:${order.orderId}` },
-            { text: "Подтвердить", callback_data: `o:confirm:${order.orderId}` },
-          ],
-          [{ text: "Отклонить", callback_data: `o:cancel:${order.orderId}` }],
-        ],
-      }
-    : undefined;
 
   for (const chatId of chatIds) {
     const response = await fetch(messageUrl, {
@@ -358,7 +347,6 @@ export async function notifyAdminAboutOrder(order: OrderNotification) {
         chat_id: chatId,
         text,
         disable_web_page_preview: true,
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       }),
       cache: "no-store",
     });

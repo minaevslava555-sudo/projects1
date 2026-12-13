@@ -12,6 +12,7 @@ import { GET, POST } from "@/app/api/telegram/route";
 const ENV_KEYS = [
   "TOKEN_TELEGRAM",
   "TELEGRAM_NOTIFY_DISABLED",
+  "TELEGRAM_LOCAL_TEST",
   "TELEGRAM_WEBHOOK_URL",
   "VERCEL",
   "VERCEL_ENV",
@@ -137,7 +138,7 @@ test("registerTelegramWebhook: missing VERCEL_ENV on Vercel never calls Telegram
   }
 });
 
-test("registerTelegramWebhook: Production calls setWebhook via stubbed fetch", async () => {
+test("registerTelegramWebhook: Production never calls setWebhook", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
@@ -148,8 +149,8 @@ test("registerTelegramWebhook: Production calls setWebhook via stubbed fetch", a
     process.env.TELEGRAM_WEBHOOK_URL = "https://havenly.example";
 
     const url = await registerTelegramWebhook();
-    assert.equal(url, "https://havenly.example/api/telegram");
-    assert.ok(probe.calls.some((u) => u.includes("/setWebhook")));
+    assert.equal(url, null);
+    assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
     restoreEnv(snap);
@@ -199,12 +200,13 @@ test("startTelegramPolling: Vercel Preview never calls deleteWebhook", async () 
   }
 });
 
-test("startTelegramPolling: local with stub runBot reaches Bot after gate", async () => {
+test("startTelegramPolling: local and TELEGRAM_LOCAL_TEST never start Bot", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
     clearEnv();
     process.env.TOKEN_TELEGRAM = "tok-local";
+    process.env.TELEGRAM_LOCAL_TEST = "1";
 
     let runBotCalls = 0;
     await startTelegramPolling({
@@ -213,8 +215,8 @@ test("startTelegramPolling: local with stub runBot reaches Bot after gate", asyn
         await bot.api.deleteWebhook({ drop_pending_updates: false });
       },
     });
-    assert.equal(runBotCalls, 1);
-    assert.ok(probe.calls.some((u) => u.includes("/deleteWebhook")));
+    assert.equal(runBotCalls, 0);
+    assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
     restoreEnv(snap);
@@ -265,7 +267,7 @@ test("startTelegramChannel: Preview does not register or poll", async () => {
   }
 });
 
-test("startTelegramChannel: Production registers webhook via stub", async () => {
+test("startTelegramChannel: Production does not register or poll", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
@@ -280,19 +282,20 @@ test("startTelegramChannel: Production registers webhook via stub", async () => 
         throw new Error("polling must not start on Production Vercel");
       },
     });
-    assert.ok(probe.calls.some((u) => u.includes("/setWebhook")));
+    assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
     restoreEnv(snap);
   }
 });
 
-test("startTelegramChannel: local uses polling seam without hanging", async () => {
+test("startTelegramChannel: local does not poll even with TELEGRAM_LOCAL_TEST", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
     clearEnv();
     process.env.TOKEN_TELEGRAM = "tok-local";
+    process.env.TELEGRAM_LOCAL_TEST = "1";
 
     let runBotCalls = 0;
     await startTelegramChannel({
@@ -303,9 +306,8 @@ test("startTelegramChannel: local uses polling seam without hanging", async () =
     const state = globalThis as typeof globalThis & {
       __telegramPolling?: Promise<void>;
     };
-    assert.ok(state.__telegramPolling);
-    await state.__telegramPolling;
-    assert.equal(runBotCalls, 1);
+    assert.equal(state.__telegramPolling, undefined);
+    assert.equal(runBotCalls, 0);
     assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
@@ -313,7 +315,7 @@ test("startTelegramChannel: local uses polling seam without hanging", async () =
   }
 });
 
-test("GET /api/telegram: Preview returns 500 without Telegram API", async () => {
+test("GET /api/telegram: Preview returns 503 without Telegram API", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
@@ -324,7 +326,7 @@ test("GET /api/telegram: Preview returns 500 without Telegram API", async () => 
     process.env.TELEGRAM_WEBHOOK_URL = "https://prod.example";
 
     const res = await GET();
-    assert.equal(res.status, 500);
+    assert.equal(res.status, 503);
     assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
@@ -332,7 +334,7 @@ test("GET /api/telegram: Preview returns 500 without Telegram API", async () => 
   }
 });
 
-test("GET /api/telegram: Production registers via stubbed setWebhook", async () => {
+test("GET /api/telegram: Production does not register webhook", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
@@ -343,11 +345,10 @@ test("GET /api/telegram: Production registers via stubbed setWebhook", async () 
     process.env.TELEGRAM_WEBHOOK_URL = "https://havenly.example";
 
     const res = await GET();
-    assert.equal(res.status, 200);
-    const body = (await res.json()) as { ok?: boolean; url?: string };
-    assert.equal(body.ok, true);
-    assert.equal(body.url, "https://havenly.example/api/telegram");
-    assert.ok(probe.calls.some((u) => u.includes("/setWebhook")));
+    assert.equal(res.status, 503);
+    const body = (await res.json()) as { error?: string };
+    assert.match(body.error ?? "", /отключён/);
+    assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
     restoreEnv(snap);
@@ -411,7 +412,7 @@ test("POST /api/telegram: TELEGRAM_NOTIFY_DISABLED=1 returns 503 on Production",
   }
 });
 
-test("POST /api/telegram: Production passes gate (not 503 isolation response)", async () => {
+test("POST /api/telegram: Production refuses inbound administration", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
@@ -423,12 +424,20 @@ test("POST /api/telegram: Production passes gate (not 503 isolation response)", 
     const res = await POST(
       new Request("http://localhost/api/telegram", {
         method: "POST",
-        body: "{}",
+        body: JSON.stringify({
+          update_id: 1,
+          callback_query: {
+            id: "1",
+            from: { id: 1, is_bot: false, first_name: "Ops" },
+            chat_instance: "1",
+            data: "o:confirm:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          },
+        }),
         headers: { "content-type": "application/json" },
       }),
     );
-    // Gate opened: may be auth/validation failure from grammy, but not our 503.
-    assert.notEqual(res.status, 503);
+    assert.equal(res.status, 503);
+    assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
     restoreEnv(snap);
@@ -459,7 +468,7 @@ test("sendTelegramMessage: Preview and disabled skip Telegram HTTP", async () =>
   }
 });
 
-test("sendTelegramMessage: Production sends via stubbed fetch", async () => {
+test("sendTelegramMessage: Production and local skip inbound Bot API path", async () => {
   const snap = snapshotEnv();
   const probe = installTelegramFetchProbe();
   try {
@@ -467,24 +476,13 @@ test("sendTelegramMessage: Production sends via stubbed fetch", async () => {
     process.env.TOKEN_TELEGRAM = "tok-prod";
     process.env.VERCEL = "1";
     process.env.VERCEL_ENV = "production";
-
     await sendTelegramMessage(42, "hello");
-    assert.ok(probe.calls.some((u) => u.includes("/sendMessage")));
-  } finally {
-    probe.restore();
-    restoreEnv(snap);
-  }
-});
+    assert.equal(probe.calls.length, 0);
 
-test("sendTelegramMessage: local non-Vercel sends via stubbed fetch", async () => {
-  const snap = snapshotEnv();
-  const probe = installTelegramFetchProbe();
-  try {
     clearEnv();
     process.env.TOKEN_TELEGRAM = "tok-local";
-
     await sendTelegramMessage(42, "hello");
-    assert.ok(probe.calls.some((u) => u.includes("/sendMessage")));
+    assert.equal(probe.calls.length, 0);
   } finally {
     probe.restore();
     restoreEnv(snap);

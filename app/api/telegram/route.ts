@@ -1,5 +1,8 @@
 import { createTelegramBot, registerTelegramWebhook, telegramWebhookSecret } from "@/bot/telegram";
-import { shouldHandleTelegramUpdates } from "@/lib/telegram-runtime";
+import {
+  shouldHandleTelegramUpdates,
+  shouldRegisterTelegramWebhook,
+} from "@/lib/telegram-runtime";
 import { webhookCallback } from "grammy";
 
 export const runtime = "nodejs";
@@ -20,6 +23,10 @@ function telegramHandler() {
 }
 
 export async function GET() {
+  if (!shouldRegisterTelegramWebhook()) {
+    return Response.json({ error: "Telegram webhook отключён" }, { status: 503 });
+  }
+
   try {
     const url = await registerTelegramWebhook();
     if (!url) {

@@ -178,18 +178,23 @@ test("repair quote telegram format unchanged", () => {
   assert.doesNotMatch(text, /Тариф:/);
 });
 
-test("notifyAdminAboutOrder attaches ops inline keyboard when orderId set", async () => {
+test("notifyAdminAboutOrder sends sendMessage without ops inline buttons", async () => {
   const previousDisabled = process.env.TELEGRAM_NOTIFY_DISABLED;
   const previousToken = process.env.TOKEN_TELEGRAM;
   const previousAdmin = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  const previousVercel = process.env.VERCEL;
+  const previousVercelEnv = process.env.VERCEL_ENV;
   const previousFetch = globalThis.fetch;
 
   delete process.env.TELEGRAM_NOTIFY_DISABLED;
   process.env.TOKEN_TELEGRAM = "test-token";
   process.env.TELEGRAM_ADMIN_CHAT_ID = "999";
+  process.env.VERCEL = "1";
+  process.env.VERCEL_ENV = "production";
 
-  const captured: { payload?: unknown } = {};
-  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+  const captured: { url?: string; payload?: unknown } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.url = String(input);
     captured.payload = JSON.parse(String(init?.body ?? "{}"));
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }) as typeof fetch;
@@ -204,17 +209,11 @@ test("notifyAdminAboutOrder attaches ops inline keyboard when orderId set", asyn
       orderRef: "HV-KBD",
       orderId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     });
+    assert.ok(captured.url?.includes("/sendMessage"));
     assert.ok(captured.payload && typeof captured.payload === "object");
-    const payload = captured.payload as {
-      reply_markup?: {
-        inline_keyboard: Array<Array<{ callback_data: string }>>;
-      };
-    };
-    assert.ok(payload.reply_markup);
-    assert.equal(
-      payload.reply_markup.inline_keyboard[0][0].callback_data,
-      "o:view:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    );
+    const payload = captured.payload as { reply_markup?: unknown; text?: string };
+    assert.equal(payload.reply_markup, undefined);
+    assert.match(payload.text ?? "", /HV-KBD/);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousDisabled === undefined) delete process.env.TELEGRAM_NOTIFY_DISABLED;
@@ -223,6 +222,195 @@ test("notifyAdminAboutOrder attaches ops inline keyboard when orderId set", asyn
     else process.env.TOKEN_TELEGRAM = previousToken;
     if (previousAdmin === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
     else process.env.TELEGRAM_ADMIN_CHAT_ID = previousAdmin;
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousVercelEnv;
+  }
+});
+
+test("Preview skips notifyAdminAboutOrder without Telegram HTTP", async () => {
+  const previous = {
+    disabled: process.env.TELEGRAM_NOTIFY_DISABLED,
+    token: process.env.TOKEN_TELEGRAM,
+    admin: process.env.TELEGRAM_ADMIN_CHAT_ID,
+    vercel: process.env.VERCEL,
+    vercelEnv: process.env.VERCEL_ENV,
+  };
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls += 1;
+    throw new Error("Telegram API must not be called on Preview");
+  }) as typeof fetch;
+
+  delete process.env.TELEGRAM_NOTIFY_DISABLED;
+  process.env.TOKEN_TELEGRAM = "test-token";
+  process.env.TELEGRAM_ADMIN_CHAT_ID = "999";
+  process.env.VERCEL = "1";
+  process.env.VERCEL_ENV = "preview";
+
+  try {
+    await notifyAdminAboutOrder({
+      ...baseOrder,
+      service: "Cleaning / Уборка",
+      pricingMode: "fixed",
+      priceEuro: 40,
+      orderRef: "HV-CL-PREVIEW",
+    });
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous.disabled === undefined) delete process.env.TELEGRAM_NOTIFY_DISABLED;
+    else process.env.TELEGRAM_NOTIFY_DISABLED = previous.disabled;
+    if (previous.token === undefined) delete process.env.TOKEN_TELEGRAM;
+    else process.env.TOKEN_TELEGRAM = previous.token;
+    if (previous.admin === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
+    else process.env.TELEGRAM_ADMIN_CHAT_ID = previous.admin;
+    if (previous.vercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous.vercel;
+    if (previous.vercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previous.vercelEnv;
+  }
+});
+
+test("DEMO skips notifyAdminAboutOrder without Telegram HTTP", async () => {
+  const keys = [
+    "TELEGRAM_NOTIFY_DISABLED",
+    "TOKEN_TELEGRAM",
+    "TELEGRAM_ADMIN_CHAT_ID",
+    "VERCEL",
+    "VERCEL_ENV",
+    "HAVENLY_PUBLIC_DEMO",
+    "NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO",
+  ] as const;
+  const snap: Record<string, string | undefined> = {};
+  for (const key of keys) snap[key] = process.env[key];
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls += 1;
+    throw new Error("Telegram API must not be called on DEMO");
+  }) as typeof fetch;
+
+  delete process.env.TELEGRAM_NOTIFY_DISABLED;
+  process.env.TOKEN_TELEGRAM = "tok-fake-demo";
+  process.env.TELEGRAM_ADMIN_CHAT_ID = "999";
+  process.env.HAVENLY_PUBLIC_DEMO = "1";
+  process.env.NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO = "1";
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
+
+  try {
+    await notifyAdminAboutOrder({
+      ...baseOrder,
+      service: "Cleaning / Уборка",
+      pricingMode: "fixed",
+      priceEuro: 40,
+      orderRef: "HV-CL-DEMO",
+    });
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of keys) {
+      const value = snap[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("default local skips notifyAdminAboutOrder without Telegram HTTP", async () => {
+  const keys = [
+    "TELEGRAM_NOTIFY_DISABLED",
+    "TELEGRAM_LOCAL_TEST",
+    "TOKEN_TELEGRAM",
+    "TELEGRAM_ADMIN_CHAT_ID",
+    "VERCEL",
+    "VERCEL_ENV",
+  ] as const;
+  const snap: Record<string, string | undefined> = {};
+  for (const key of keys) snap[key] = process.env[key];
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls += 1;
+    throw new Error("Telegram API must not be called on default local");
+  }) as typeof fetch;
+
+  delete process.env.TELEGRAM_NOTIFY_DISABLED;
+  delete process.env.TELEGRAM_LOCAL_TEST;
+  process.env.TOKEN_TELEGRAM = "test-token";
+  process.env.TELEGRAM_ADMIN_CHAT_ID = "999";
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
+
+  try {
+    await notifyAdminAboutOrder({
+      ...baseOrder,
+      service: "Cleaning / Уборка",
+      pricingMode: "fixed",
+      priceEuro: 40,
+      orderRef: "HV-CL-LOCAL",
+    });
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of keys) {
+      const value = snap[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("isolated TELEGRAM_LOCAL_TEST=1 sends sendMessage without ops buttons", async () => {
+  const keys = [
+    "TELEGRAM_NOTIFY_DISABLED",
+    "TELEGRAM_LOCAL_TEST",
+    "TOKEN_TELEGRAM",
+    "TELEGRAM_ADMIN_CHAT_ID",
+    "VERCEL",
+    "VERCEL_ENV",
+  ] as const;
+  const snap: Record<string, string | undefined> = {};
+  for (const key of keys) snap[key] = process.env[key];
+  const previousFetch = globalThis.fetch;
+
+  delete process.env.TELEGRAM_NOTIFY_DISABLED;
+  process.env.TELEGRAM_LOCAL_TEST = "1";
+  process.env.TOKEN_TELEGRAM = "test-token-local";
+  process.env.TELEGRAM_ADMIN_CHAT_ID = "999";
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
+
+  const captured: { url?: string; payload?: unknown } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.url = String(input);
+    captured.payload = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    await notifyAdminAboutOrder({
+      ...baseOrder,
+      service: "Cleaning / Уборка",
+      pricingMode: "fixed",
+      priceEuro: 40,
+      orderRef: "HV-CL-TEST",
+      orderId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    assert.ok(captured.url?.includes("/sendMessage"));
+    const payload = captured.payload as { reply_markup?: unknown; text?: string };
+    assert.equal(payload.reply_markup, undefined);
+    assert.match(payload.text ?? "", /HV-CL-TEST/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const key of keys) {
+      const value = snap[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 

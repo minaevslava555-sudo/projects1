@@ -4,6 +4,8 @@ import {
   isTelegramNotifyDisabled,
   shouldHandleTelegramUpdates,
   shouldRegisterTelegramWebhook,
+  shouldSendCommercialTelegramNotify,
+  shouldStartTelegramFromInstrumentation,
   shouldStartTelegramPolling,
   type TelegramRuntimeEnv,
 } from "@/lib/telegram-runtime";
@@ -11,6 +13,27 @@ import {
 function env(partial: TelegramRuntimeEnv): TelegramRuntimeEnv {
   return partial;
 }
+
+const prod = env({
+  TOKEN_TELEGRAM: "tok",
+  VERCEL: "1",
+  VERCEL_ENV: "production",
+});
+
+const preview = env({
+  TOKEN_TELEGRAM: "tok",
+  VERCEL: "1",
+  VERCEL_ENV: "preview",
+});
+
+const local = env({
+  TOKEN_TELEGRAM: "tok",
+});
+
+const localTest = env({
+  TOKEN_TELEGRAM: "tok",
+  TELEGRAM_LOCAL_TEST: "1",
+});
 
 test("TELEGRAM_NOTIFY_DISABLED=1 disables notify helper", () => {
   assert.equal(isTelegramNotifyDisabled(env({})), false);
@@ -24,161 +47,62 @@ test("TELEGRAM_NOTIFY_DISABLED=1 disables notify helper", () => {
   );
 });
 
-test("Preview never registers webhook even with TELEGRAM_WEBHOOK_URL semantics", () => {
-  // Callers may set TELEGRAM_WEBHOOK_URL separately; registration gate must
-  // still refuse Preview so cold-starts cannot rewrite Production webhook.
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "preview",
-      }),
-    ),
-    false,
-  );
+test("webhook registration is denied in every environment", () => {
+  assert.equal(shouldRegisterTelegramWebhook(prod), false);
+  assert.equal(shouldRegisterTelegramWebhook(preview), false);
+  assert.equal(shouldRegisterTelegramWebhook(local), false);
+  assert.equal(shouldRegisterTelegramWebhook(localTest), false);
 });
 
-test("Production Vercel registers webhook when notify is enabled", () => {
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "production",
-      }),
-    ),
-    true,
-  );
+test("instrumentation never starts Telegram polling or webhook", () => {
+  assert.equal(shouldStartTelegramFromInstrumentation(prod), false);
+  assert.equal(shouldStartTelegramFromInstrumentation(local), false);
+  assert.equal(shouldStartTelegramFromInstrumentation(localTest), false);
+  assert.equal(shouldStartTelegramFromInstrumentation(preview), false);
 });
 
-test("Production registration is blocked when TELEGRAM_NOTIFY_DISABLED=1", () => {
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "production",
-        TELEGRAM_NOTIFY_DISABLED: "1",
-      }),
-    ),
-    false,
-  );
+test("inbound Telegram administration is denied at server level", () => {
+  assert.equal(shouldHandleTelegramUpdates(prod), false);
+  assert.equal(shouldHandleTelegramUpdates(local), false);
+  assert.equal(shouldHandleTelegramUpdates(localTest), false);
+  assert.equal(shouldHandleTelegramUpdates(preview), false);
 });
 
-test("Local non-Vercel does not register webhook (uses polling instead)", () => {
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-      }),
-    ),
-    false,
-  );
-  assert.equal(
-    shouldStartTelegramPolling(
-      env({
-        TOKEN_TELEGRAM: "tok",
-      }),
-    ),
-    true,
-  );
-});
-
-test("Local polling is skipped when TELEGRAM_NOTIFY_DISABLED=1", () => {
-  assert.equal(
-    shouldStartTelegramPolling(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        TELEGRAM_NOTIFY_DISABLED: "1",
-      }),
-    ),
-    false,
-  );
-});
-
-test("Vercel development env does not register webhook", () => {
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "development",
-      }),
-    ),
-    false,
-  );
-});
-
-test("Missing or unknown VERCEL_ENV on Vercel denies registration", () => {
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-      }),
-    ),
-    false,
-  );
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "staging",
-      }),
-    ),
-    false,
-  );
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "",
-      }),
-    ),
-    false,
-  );
-});
-
-test("Missing token blocks registration and polling", () => {
-  assert.equal(
-    shouldRegisterTelegramWebhook(
-      env({ VERCEL: "1", VERCEL_ENV: "production" }),
-    ),
-    false,
-  );
+test("inbound polling is denied in every environment including npm run bot", () => {
+  assert.equal(shouldStartTelegramPolling(local), false);
+  assert.equal(shouldStartTelegramPolling(localTest), false);
+  assert.equal(shouldStartTelegramPolling(prod), false);
+  assert.equal(shouldStartTelegramPolling(preview), false);
   assert.equal(shouldStartTelegramPolling(env({})), false);
 });
 
-test("shouldHandleTelegramUpdates allows Production and local only", () => {
+test("commercial notify allows Production; default local is silent", () => {
+  assert.equal(shouldSendCommercialTelegramNotify(prod), true);
+  assert.equal(shouldSendCommercialTelegramNotify(local), false);
+  assert.equal(shouldSendCommercialTelegramNotify(localTest), true);
+  assert.equal(shouldSendCommercialTelegramNotify(preview), false);
   assert.equal(
-    shouldHandleTelegramUpdates(
+    shouldSendCommercialTelegramNotify(
       env({
         TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "production",
+        TELEGRAM_LOCAL_TEST: "true",
       }),
     ),
-    true,
+    false,
   );
   assert.equal(
-    shouldHandleTelegramUpdates(env({ TOKEN_TELEGRAM: "tok" })),
-    true,
-  );
-  assert.equal(
-    shouldHandleTelegramUpdates(
+    shouldSendCommercialTelegramNotify(
       env({
         TOKEN_TELEGRAM: "tok",
         VERCEL: "1",
         VERCEL_ENV: "preview",
+        TELEGRAM_LOCAL_TEST: "1",
       }),
     ),
     false,
   );
   assert.equal(
-    shouldHandleTelegramUpdates(
+    shouldSendCommercialTelegramNotify(
       env({
         TOKEN_TELEGRAM: "tok",
         VERCEL: "1",
@@ -187,17 +111,7 @@ test("shouldHandleTelegramUpdates allows Production and local only", () => {
     false,
   );
   assert.equal(
-    shouldHandleTelegramUpdates(
-      env({
-        TOKEN_TELEGRAM: "tok",
-        VERCEL: "1",
-        VERCEL_ENV: "staging",
-      }),
-    ),
-    false,
-  );
-  assert.equal(
-    shouldHandleTelegramUpdates(
+    shouldSendCommercialTelegramNotify(
       env({
         TOKEN_TELEGRAM: "tok",
         VERCEL: "1",
@@ -212,13 +126,14 @@ test("shouldHandleTelegramUpdates allows Production and local only", () => {
 test("DEMO local dual flags deny Telegram even with fake token (no network)", () => {
   const demoLocal = env({
     TOKEN_TELEGRAM: "tok-fake-demo-local",
+    TELEGRAM_LOCAL_TEST: "1",
     HAVENLY_PUBLIC_DEMO: "1",
     NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO: "1",
   });
-  // Credentials make mode invalid — still must block all side effects.
   assert.equal(shouldRegisterTelegramWebhook(demoLocal), false);
   assert.equal(shouldStartTelegramPolling(demoLocal), false);
   assert.equal(shouldHandleTelegramUpdates(demoLocal), false);
+  assert.equal(shouldSendCommercialTelegramNotify(demoLocal), false);
 
   const demoVacuum = env({
     HAVENLY_PUBLIC_DEMO: "1",
@@ -227,9 +142,10 @@ test("DEMO local dual flags deny Telegram even with fake token (no network)", ()
   assert.equal(shouldRegisterTelegramWebhook(demoVacuum), false);
   assert.equal(shouldStartTelegramPolling(demoVacuum), false);
   assert.equal(shouldHandleTelegramUpdates(demoVacuum), false);
+  assert.equal(shouldSendCommercialTelegramNotify(demoVacuum), false);
 });
 
-test("DEMO + VERCEL_ENV=production + fake token denies register/handle/poll", () => {
+test("DEMO + VERCEL_ENV=production + fake token denies register/handle/poll/notify", () => {
   const demoProd = env({
     TOKEN_TELEGRAM: "tok-fake-demo-prod",
     VERCEL: "1",
@@ -239,10 +155,10 @@ test("DEMO + VERCEL_ENV=production + fake token denies register/handle/poll", ()
     NEXT_PUBLIC_HAVENLY_PUBLIC_DEMO: "1",
     HAVENLY_DEMO_PROJECT_ID: "prj_havenly_demo_test_001",
   });
-  // Token present ⇒ invalid credentials, but Telegram must still be denied.
   assert.equal(shouldRegisterTelegramWebhook(demoProd), false);
   assert.equal(shouldStartTelegramPolling(demoProd), false);
   assert.equal(shouldHandleTelegramUpdates(demoProd), false);
+  assert.equal(shouldSendCommercialTelegramNotify(demoProd), false);
 });
 
 test("invalid flag mismatch denies Telegram regardless of VERCEL_ENV", () => {
@@ -255,4 +171,5 @@ test("invalid flag mismatch denies Telegram regardless of VERCEL_ENV", () => {
   assert.equal(shouldRegisterTelegramWebhook(mismatch), false);
   assert.equal(shouldStartTelegramPolling(mismatch), false);
   assert.equal(shouldHandleTelegramUpdates(mismatch), false);
+  assert.equal(shouldSendCommercialTelegramNotify(mismatch), false);
 });

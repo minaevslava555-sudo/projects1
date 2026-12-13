@@ -103,7 +103,7 @@ test("canDeliverDailyOpsReport denies Preview and disabled notify", () => {
       VERCEL_ENV: "production",
       TOKEN_TELEGRAM: "tok",
     }),
-    true,
+    false,
   );
 });
 

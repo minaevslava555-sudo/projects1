@@ -1,16 +1,14 @@
 /**
  * Telegram channel / notify gating — pure env decisions (no Bot API calls).
  *
- * Preview must never call setWebhook/deleteWebhook automatically: a Preview
- * cold-start with TOKEN_TELEGRAM would otherwise steal or rewrite the bot
- * webhook even when TELEGRAM_WEBHOOK_URL points at Production.
+ * Commercial V1-Lite: outbound order sendMessage only. Inbound administration
+ * (webhook POST, setWebhook, polling, npm run bot) is denied unconditionally.
  *
- * Inbound webhook POST and outbound Bot sends are also denied on Preview /
- * unknown Vercel env / TELEGRAM_NOTIFY_DISABLED so a shared Production token
- * cannot drive chat history or replies from a Preview deployment.
+ * Isolated local TEST notifications require TELEGRAM_LOCAL_TEST=1 (non-Vercel).
+ * Default local must not send commercial notifications.
  *
- * Safe Public DEMO / invalid DEMO configuration deny all Telegram side effects
- * regardless of VERCEL_ENV (including production on a mis-pinned project).
+ * Preview / DEMO / invalid DEMO never send commercial notifications and never
+ * start Telegram side effects. TELEGRAM_WEBHOOK_URL is not a safety gate.
  */
 
 import {
@@ -21,6 +19,8 @@ import {
 export type TelegramRuntimeEnv = {
   TOKEN_TELEGRAM?: string;
   TELEGRAM_NOTIFY_DISABLED?: string;
+  /** Explicit isolated local TEST opt-in. Ignored on Vercel. Must be exactly "1". */
+  TELEGRAM_LOCAL_TEST?: string;
   VERCEL?: string;
   VERCEL_ENV?: string;
 } & PublicDemoEnv;
@@ -39,49 +39,53 @@ export function isTelegramNotifyDisabled(env?: TelegramRuntimeEnv): boolean {
   return readEnv(env).TELEGRAM_NOTIFY_DISABLED === "1";
 }
 
-/** On Vercel, only the Production deployment is trusted for Bot API side effects. */
+function isIsolatedLocalTelegramTest(env: TelegramRuntimeEnv): boolean {
+  return !env.VERCEL && env.TELEGRAM_LOCAL_TEST === "1";
+}
+
+/** On Vercel, only the Production deployment is trusted for commercial notify. */
 function isTrustedVercelProduction(env: TelegramRuntimeEnv): boolean {
   return Boolean(env.VERCEL) && env.VERCEL_ENV === "production";
 }
 
 /**
- * True only when this process may call Telegram setWebhook.
- * Preview / unknown VERCEL_ENV are always denied — TELEGRAM_WEBHOOK_URL is not
- * a safety gate. DEMO / invalid DEMO configuration always deny.
+ * Commercial V1-Lite never registers a webhook (GET /api/telegram, instrumentation).
  */
-export function shouldRegisterTelegramWebhook(env?: TelegramRuntimeEnv): boolean {
-  const e = readEnv(env);
-  if (isPublicDemoBlockingTelegram(e)) return false;
-  if (isTelegramNotifyDisabled(e)) return false;
-  if (!e.TOKEN_TELEGRAM?.trim()) return false;
-  if (e.VERCEL) {
-    return isTrustedVercelProduction(e);
-  }
+export function shouldRegisterTelegramWebhook(_env?: TelegramRuntimeEnv): boolean {
   return false;
 }
 
 /**
- * True when local long-polling may start (deleteWebhook + bot.start).
- * Disabled when notify is off — polling also mutates webhook state.
- * DEMO / invalid DEMO configuration always deny.
+ * Next.js instrumentation must not start polling or setWebhook.
  */
-export function shouldStartTelegramPolling(env?: TelegramRuntimeEnv): boolean {
-  const e = readEnv(env);
-  if (isPublicDemoBlockingTelegram(e)) return false;
-  if (isTelegramNotifyDisabled(e)) return false;
-  if (!e.TOKEN_TELEGRAM?.trim()) return false;
-  if (e.VERCEL) return false;
-  return true;
+export function shouldStartTelegramFromInstrumentation(
+  _env?: TelegramRuntimeEnv,
+): boolean {
+  return false;
 }
 
 /**
- * True when this process may handle inbound Telegram webhook updates (POST)
- * or send Bot API messages (menus, replies, sendTelegramMessage).
- * Production Vercel and local (non-Vercel) are allowed; Preview / missing /
- * unknown VERCEL_ENV on Vercel are denied.
- * DEMO / invalid DEMO configuration always deny — including VERCEL_ENV=production.
+ * Inbound long-polling is denied in every environment, including npm run bot.
  */
-export function shouldHandleTelegramUpdates(env?: TelegramRuntimeEnv): boolean {
+export function shouldStartTelegramPolling(_env?: TelegramRuntimeEnv): boolean {
+  return false;
+}
+
+/**
+ * Inbound webhook updates and ops administration are disabled at server level.
+ */
+export function shouldHandleTelegramUpdates(_env?: TelegramRuntimeEnv): boolean {
+  return false;
+}
+
+/**
+ * Outgoing commercial order notifications (sendMessage), independent of inbound.
+ * Production Vercel, or explicit isolated local TEST (TELEGRAM_LOCAL_TEST=1).
+ * Preview / DEMO / default local / notify-disabled always deny.
+ */
+export function shouldSendCommercialTelegramNotify(
+  env?: TelegramRuntimeEnv,
+): boolean {
   const e = readEnv(env);
   if (isPublicDemoBlockingTelegram(e)) return false;
   if (isTelegramNotifyDisabled(e)) return false;
@@ -89,5 +93,5 @@ export function shouldHandleTelegramUpdates(env?: TelegramRuntimeEnv): boolean {
   if (e.VERCEL) {
     return isTrustedVercelProduction(e);
   }
-  return true;
+  return isIsolatedLocalTelegramTest(e);
 }

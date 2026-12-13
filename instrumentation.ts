@@ -19,6 +19,13 @@ export async function register() {
     return;
   }
 
+  const { shouldStartTelegramFromInstrumentation } = await import(
+    "./lib/telegram-runtime"
+  );
+  if (!shouldStartTelegramFromInstrumentation()) {
+    return;
+  }
+
   const { startTelegramChannel } = await import("./bot/telegram");
   await startTelegramChannel();
 }
