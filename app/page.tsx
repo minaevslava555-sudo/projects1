@@ -1007,6 +1007,27 @@ export default function Home() {
                   {t("Footer.faq")}
                 </a>
               </li>
+              <li>
+                <a href="/privacy" className="transition hover:text-white">
+                  {t("Footer.privacy")}
+                </a>
+              </li>
+              <li>
+                <a href="/cookies" className="transition hover:text-white">
+                  {t("Footer.cookies")}
+                </a>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="transition hover:text-white"
+                  onClick={() => {
+                    window.dispatchEvent(new Event("havenly-consent-open"));
+                  }}
+                >
+                  {t("Footer.cookieSettings")}
+                </button>
+              </li>
             </ul>
           </div>
 

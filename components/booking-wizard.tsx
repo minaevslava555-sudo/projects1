@@ -11,7 +11,11 @@ import {
   readBookingAttempt,
   writeBookingAttempt,
 } from "@/lib/booking-attempt";
+import { setBookingUiActive } from "@/lib/booking-ui-state";
 import { isPublicDemoClient } from "@/lib/public-demo";
+import { reportBrowserGoogleAdsLeadConversion } from "@/lib/google-ads-browser";
+import { isConfirmedOrderSaveResponse } from "@/lib/order-save-confirm";
+import { useAdsRuntime } from "@/components/ads-runtime-provider";
 import {
   CLEANING_V1_ADDON_KEYS,
   CLEANING_V1_ADDON_MINUTES,
@@ -461,6 +465,7 @@ export default function BookingWizard({
   const t = useTranslations("BookingWizard");
   const tMassage = useTranslations("MassageCatalog");
   const tEquip = useTranslations("WellnessEquipment");
+  const adsRuntime = useAdsRuntime();
   const titleId = useId();
   const stepHeadingId = useId();
   const reduceMotion = useReducedMotion();
@@ -866,6 +871,11 @@ export default function BookingWizard({
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    setBookingUiActive(overlayPresent);
+    return () => setBookingUiActive(false);
+  }, [overlayPresent]);
 
   // Capture the real trigger before React opens the modal (more reliable than
   // reading activeElement after inert/focus moves).
@@ -1707,9 +1717,9 @@ export default function BookingWizard({
       const rawText = await response.text();
       let data: {
         error?: string;
-        ok?: boolean;
-        id?: string;
-        orderRef?: string;
+        ok?: unknown;
+        id?: unknown;
+        orderRef?: unknown;
         telegramOk?: boolean;
       } = {};
       if (contentType.includes("application/json")) {
@@ -1728,7 +1738,7 @@ export default function BookingWizard({
         return;
       }
 
-      if (!response.ok || !data.ok || !data.id || !data.orderRef) {
+      if (!response.ok || !isConfirmedOrderSaveResponse(data)) {
         if (response.status === 503) {
           setErrorCode("temporaryUnavailable");
           return;
@@ -1749,6 +1759,15 @@ export default function BookingWizard({
       clearBookingAttempt();
       setHasUnresolvedAttempt(false);
       setSuccessRef(data.orderRef);
+      try {
+        reportBrowserGoogleAdsLeadConversion({
+          orderRef: data.orderRef,
+          orderId: data.id,
+          server: adsRuntime,
+        });
+      } catch {
+        // Analytics must never affect booking confirmation.
+      }
     } catch (submitError) {
       // Keep persisted attempt — network failure may mean the order already landed.
       if (submitError instanceof Error && submitError.message) {

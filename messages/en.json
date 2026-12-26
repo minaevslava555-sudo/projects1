@@ -190,8 +190,30 @@
     "repairs": "Repairs",
     "massage": "Massage",
     "faq": "FAQ",
+    "privacy": "Privacy",
+    "cookies": "Cookies",
+    "cookieSettings": "Cookie settings",
     "coverage": "Coverage Area",
     "cities": "Faro, Loulé, Quarteira, Vilamoura, Almancil, Albufeira"
+  },
+  "Consent": {
+    "title": "Advertising cookies",
+    "body": "We use optional advertising cookies only to measure booking conversions from Google Ads. Booking works if you refuse. Analytics and ad personalisation stay off. This choice lasts only for the current page.",
+    "bookingReloadWarning": "A booking is unfinished. Withdrawing consent reloads this page and the filled fields will be lost. An unfinished submission stays protected against a duplicate order. You can still withdraw consent.",
+    "accept": "Accept",
+    "reject": "Reject",
+    "cookiesLink": "Cookie information",
+    "privacyLink": "Privacy"
+  },
+  "Legal": {
+    "privacyTitle": "Privacy",
+    "cookiesTitle": "Cookies",
+    "incompleteNotice": "This page is a working draft. It is not a complete legal notice until the owner supplies the missing company details.",
+    "privacyBody": "HAVENLY processes booking details only to fulfil service requests. Advertising measurement, if accepted, uses Google Ads conversion tracking without sending your name, phone number, address, or message content to Google Ads events.",
+    "cookiesBody": "Necessary cookies remember language and booking security. Optional advertising cookies load only after you accept. You can change or withdraw consent at any time via Cookie settings.",
+    "cookiesRetention": "Advertising consent lasts only for the current page. Reloading the page or opening a new tab asks again. Advertising stays off until you accept.",
+    "ownerDataNeeded": "The site owner must provide: legal entity name, tax identifiers, registered address, contact email, hosting and processor list, retention periods, and complaint contacts.",
+    "contactPlaceholder": "Until those details are published, use the contact channel shown on the HAVENLY homepage."
   },
   "Demo": {
     "banner": "Demonstration mode — explore services and estimates. No real bookings, payments, or personal data are processed.",

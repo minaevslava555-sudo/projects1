@@ -190,8 +190,30 @@
     "repairs": "Reparações",
     "massage": "Massagem",
     "faq": "FAQ",
+    "privacy": "Privacidade",
+    "cookies": "Cookies",
+    "cookieSettings": "Definições de cookies",
     "coverage": "Área de cobertura",
     "cities": "Faro, Loulé, Quarteira, Vilamoura, Almancil, Albufeira"
+  },
+  "Consent": {
+    "title": "Cookies de publicidade",
+    "body": "Utilizamos cookies de publicidade opcionais apenas para medir conversões de reserva do Google Ads. A reserva funciona se recusar. A analítica e a personalização de anúncios permanecem desativadas. Esta escolha vale apenas para a página atual.",
+    "bookingReloadWarning": "Há uma reserva por concluir. Retirar o consentimento recarrega esta página e os campos preenchidos serão perdidos. Um envio por concluir permanece protegido contra um pedido duplicado. Ainda pode retirar o consentimento.",
+    "accept": "Aceitar",
+    "reject": "Recusar",
+    "cookiesLink": "Informação sobre cookies",
+    "privacyLink": "Privacidade"
+  },
+  "Legal": {
+    "privacyTitle": "Privacidade",
+    "cookiesTitle": "Cookies",
+    "incompleteNotice": "Esta página é um rascunho de trabalho. Não é um aviso legal completo enquanto o titular não fornecer os dados em falta da empresa.",
+    "privacyBody": "A HAVENLY trata os dados da reserva apenas para prestar o serviço. A medição publicitária, se for aceite, usa o acompanhamento de conversões do Google Ads sem enviar o nome, telefone, morada ou conteúdo da mensagem nos eventos do Google Ads.",
+    "cookiesBody": "Os cookies necessários memorizam o idioma e a segurança da reserva. Os cookies de publicidade opcionais só são carregados depois de aceitar. Pode alterar ou retirar o consentimento em qualquer altura em Definições de cookies.",
+    "cookiesRetention": "O consentimento publicitário vale apenas para a página atual. Recarregar a página ou abrir um novo separador volta a pedir a escolha. A publicidade permanece desativada até aceitar.",
+    "ownerDataNeeded": "O titular do sítio deve fornecer: denominação legal, identificadores fiscais, morada registada, email de contacto, lista de alojamento e subcontratantes, prazos de conservação e contactos para reclamações.",
+    "contactPlaceholder": "Até esses dados serem publicados, utilize o canal de contacto indicado na página inicial da HAVENLY."
   },
   "Demo": {
     "banner": "Modo de demonstração — explore serviços e estimativas. Não são processadas reservas reais, pagamentos nem dados pessoais.",

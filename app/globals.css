@@ -674,6 +674,23 @@ input {
   resize: vertical;
 }
 
+.bg-paper {
+  background-color: #f7f5f0;
+}
+
+.havenly-consent {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  border-top: 1px solid #d9d2c6;
+  background: #f7f5f0;
+  color: #1b2521;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 -8px 24px rgba(27, 37, 33, 0.12);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
