@@ -166,7 +166,7 @@
     "items": [
       {
         "question": "What if something gets damaged or missing?",
-        "answer": "We fully vet our local specialists and carry comprehensive insurance coverage."
+        "answer": "Please contact us as soon as you can, with the booking reference if you have one, and a short description of what happened. We will review the report with the specialist who carried out the visit and tell you the next step."
       },
       {
         "question": "Do I need to provide cleaning supplies?",
@@ -174,7 +174,7 @@
       },
       {
         "question": "How do I pay for the service?",
-        "answer": "Pay securely after the job is completed and inspected — via Cash, Card, or Revolut."
+        "answer": "Pay the contractor who provided the service, after the job is completed. The website does not take online payments."
       },
       {
         "question": "Can I book a recurring plan?",
@@ -192,6 +192,7 @@
     "faq": "FAQ",
     "privacy": "Privacy",
     "cookies": "Cookies",
+    "terms": "Terms",
     "cookieSettings": "Cookie settings",
     "coverage": "Coverage Area",
     "cities": "Faro, Loulé, Quarteira, Vilamoura, Almancil, Albufeira"
@@ -208,12 +209,34 @@
   "Legal": {
     "privacyTitle": "Privacy",
     "cookiesTitle": "Cookies",
-    "incompleteNotice": "This page is a working draft. It is not a complete legal notice until the owner supplies the missing company details.",
-    "privacyBody": "HAVENLY processes booking details only to fulfil service requests. Advertising measurement, if accepted, uses Google Ads conversion tracking without sending your name, phone number, address, or message content to Google Ads events.",
-    "cookiesBody": "Necessary cookies remember language and booking security. Optional advertising cookies load only after you accept. You can change or withdraw consent at any time via Cookie settings.",
-    "cookiesRetention": "Advertising consent lasts only for the current page. Reloading the page or opening a new tab asks again. Advertising stays off until you accept.",
-    "ownerDataNeeded": "The site owner must provide: legal entity name, tax identifiers, registered address, contact email, hosting and processor list, retention periods, and complaint contacts.",
-    "contactPlaceholder": "Until those details are published, use the contact channel shown on the HAVENLY homepage."
+    "termsTitle": "Terms of service",
+    "incompleteNotice": "The contractor identification, address and current HAVENLY contact are published on this page.",
+    "brandModel": "HAVENLY is a shared brand of two independent contractors. Cleaning is provided by one contractor. Massage and home repairs are provided by the other. Website requests are first received by the Massage and Home Repairs contractor through Telegram. A booking is confirmed only after manual confirmation. Each contractor remains responsible for their own legal identification.",
+    "cleaningContractorSlot": "Cleaning contractor: Minaeva Neliy, NIF 309878063, Rua José Estêvão, 22, 8000-378 Faro, Portugal.",
+    "massageHandymanContractorSlot": "Massage and Home Repairs contractor: Minaiev Viacheslav, NIF 309463335, Rua José Estêvão, 22, 8000-378 Faro, Portugal.",
+    "controllerSlot": "Personal-data handling follows the service split. Website requests for Cleaning, Massage and Home Repairs are first received by the Massage and Home Repairs contractor through Telegram. The Cleaning contractor then uses the booking data needed to carry out a Cleaning visit. The Massage and Home Repairs contractor uses the data needed for Massage and Home Repairs. Each contractor is responsible for the personal data of the service they provide, including invoices and complaints for that service.",
+    "privacyContactSlot": "For client questions, privacy requests and complaints, contact HAVENLY at minaevslava111@gmail.com.",
+    "retentionSlot": "On V1-Lite, these retention periods are applied manually.",
+    "privacyBody": "Booking details are used to receive, confirm and deliver the requested service. The same details are stored with the booking and sent to the operators who handle fulfilment notifications.",
+    "privacyData": "A booking collects your name, phone number, street address, city, preferred date and time, and optional floor or access notes. Cleaning and massage also collect the chosen service details. Home repairs also collect a problem description and optional photos. The server may process technical request data such as an IP address for rate limiting and security checks.",
+    "privacyProcessors": "Bookings are stored in the website database and photo storage. Repair photos are stored privately with the booking. Drafts, duplicate protection and rate limits use a short-lived store. After a booking is saved, an administrator notification with the booking details is sent through Telegram. Cloudflare Turnstile is used for the booking security check. If you use the website chat, the messages you send are processed to generate a reply. The public homepage also offers WhatsApp; messages you send there are handled by WhatsApp.",
+    "privacyAds": "If you accept advertising measurement, Google Ads may load after the required site checks. A confirmed booking can then send a conversion event with the booking reference, a fixed value and currency. The booking form does not put your name, phone number, address or message text into that conversion event. Analytics and ad personalisation stay off.",
+    "privacyRetention": "Incomplete requests are kept for 90 days. Completed orders are kept for 12 months. Handyman photographs are kept for 30 days after the order is completed. AI chat history is kept for 30 days. Accounting documents and materials for unresolved claims are kept according to applicable requirements and necessity.",
+    "privacyRights": "To ask about a booking, a complaint, or personal data, contact HAVENLY at minaevslava111@gmail.com.",
+    "cookiesBody": "The language cookie remembers English or Portuguese. Booking security does not rely on a customer cookie: the form uses a security check, server-side draft protection and a browser session record that prevents a duplicate unfinished submission.",
+    "cookiesNecessary": "Necessary items include the language cookie and the technical storage used to keep a booking attempt consistent. The cookie banner itself does not load advertising tags.",
+    "cookiesAds": "Optional advertising cookies load only after you accept. You can change or withdraw consent at any time via Cookie settings. Booking works if you refuse.",
+    "cookiesRetention": "Advertising consent lasts only for the current page. Reloading the page or opening a new tab asks again. Advertising stays off until you accept. The language cookie lasts up to one year.",
+    "termsIntro": "These terms describe how HAVENLY bookings work. The contractors’ legal identification is published below. Privacy, including retention, is described on the Privacy page.",
+    "termsBooking": "A request sent through the website is not a confirmed booking. Confirmation is given only after manual review. The preferred date and time are a request until that confirmation.",
+    "termsCancel": "Cancellation is free. Rescheduling is arranged by agreement.",
+    "termsPricing": "Cleaning is charged at 20 € per hour per specialist, based on a preliminary estimate. Massage uses the published rates. Home repairs are priced by individual assessment after the request is reviewed.",
+    "termsExtras": "Additional paid work is carried out only with the client’s consent.",
+    "termsPayment": "Payment is made directly to the contractor who provided the service. The website does not process online payments.",
+    "termsInvoices": "Each contractor issues their own invoices separately.",
+    "termsComplaints": "Complaints, including reports of damage or missing items, are reviewed individually with the contractor who carried out the visit.",
+    "ownerDataNeeded": "Current HAVENLY contact for clients, privacy questions and complaints: minaevslava111@gmail.com.",
+    "contactPlaceholder": "Use this contact for client questions, privacy requests and complaints."
   },
   "Demo": {
     "banner": "Demonstration mode — explore services and estimates. No real bookings, payments, or personal data are processed.",

@@ -25,6 +25,7 @@ function loadMessages(locale: "en" | "pt-PT") {
   return JSON.parse(raw) as {
     Consent: Record<string, string>;
     Legal: Record<string, string>;
+    Faq: { items: Array<{ question: string; answer: string }> };
   };
 }
 
@@ -112,6 +113,79 @@ test("EN and pt-PT describe current-page consent and booking reload warning", ()
   assert.match(pt.Consent.body, /página atual/i);
   assert.match(pt.Legal.cookiesRetention, /página atual/i);
   assert.match(pt.Consent.bookingReloadWarning, /recarrega esta página/i);
+});
+
+test("FAQ and legal copy omit unconfirmed insurance and name two contractors", () => {
+  const en = loadMessages("en");
+  const pt = loadMessages("pt-PT");
+  const enFaq = en.Faq.items[0]?.answer ?? "";
+  const ptFaq = pt.Faq.items[0]?.answer ?? "";
+  assert.equal(/insurance|seguro/i.test(enFaq), false);
+  assert.equal(/insurance|seguro/i.test(ptFaq), false);
+  assert.match(enFaq, /review the report/i);
+  assert.match(ptFaq, /Analisaremos o relato/i);
+  assert.match(en.Legal.brandModel, /two independent contractors/i);
+  assert.match(pt.Legal.brandModel, /dois prestadores independentes/i);
+  assert.equal(/insurance|seguro/i.test(en.Legal.privacyBody), false);
+  assert.equal(/insurance|seguro/i.test(pt.Legal.privacyBody), false);
+});
+
+test("terms copy keeps approved commercial rules and published contractor identity", () => {
+  const en = loadMessages("en");
+  const pt = loadMessages("pt-PT");
+  assert.match(en.Legal.termsCancel, /free/i);
+  assert.match(en.Legal.termsPayment, /does not process online payments/i);
+  assert.match(en.Legal.termsInvoices, /separately/i);
+  assert.equal(/to be published/i.test(en.Legal.cleaningContractorSlot), false);
+  assert.equal(/to be published/i.test(en.Legal.massageHandymanContractorSlot), false);
+  assert.match(en.Legal.cleaningContractorSlot, /NIF \d{9}/);
+  assert.match(en.Legal.massageHandymanContractorSlot, /NIF \d{9}/);
+  assert.match(en.Legal.privacyContactSlot, /@gmail\.com/);
+  assert.equal(en.Legal.privacyContactSlot.includes("info@"), false);
+  assert.match(en.Legal.cleaningContractorSlot, /8000-378 Faro, Portugal/);
+  assert.match(en.Legal.massageHandymanContractorSlot, /8000-378 Faro, Portugal/);
+  assert.match(pt.Legal.termsCancel, /gratuito/i);
+  assert.match(pt.Legal.termsPayment, /não processa pagamentos online/i);
+  assert.equal(/a publicar/i.test(pt.Legal.cleaningContractorSlot), false);
+  assert.equal(/a publicar/i.test(pt.Legal.massageHandymanContractorSlot), false);
+  assert.match(pt.Legal.cleaningContractorSlot, /NIF \d{9}/);
+  assert.match(pt.Legal.massageHandymanContractorSlot, /NIF \d{9}/);
+  assert.match(pt.Legal.privacyContactSlot, /@gmail\.com/);
+  assert.equal(pt.Legal.privacyContactSlot.includes("info@"), false);
+  assert.match(pt.Legal.cleaningContractorSlot, /8000-378 Faro, Portugal/);
+  assert.match(pt.Legal.massageHandymanContractorSlot, /8000-378 Faro, Portugal/);
+  assert.match(en.Faq.items[2]?.answer ?? "", /does not take online payments/i);
+  assert.match(pt.Faq.items[2]?.answer ?? "", /não recebe pagamentos online/i);
+});
+
+test("privacy retention and data-handling copy stay aligned in EN and pt-PT", () => {
+  const en = loadMessages("en");
+  const pt = loadMessages("pt-PT");
+  for (const locale of [en, pt]) {
+    assert.match(locale.Legal.privacyRetention, /90/);
+    assert.match(locale.Legal.privacyRetention, /12/);
+    assert.match(locale.Legal.privacyRetention, /30/);
+    assert.equal(/automat/i.test(locale.Legal.privacyRetention), false);
+    assert.equal(/automat/i.test(locale.Legal.retentionSlot), false);
+    assert.equal(locale.Legal.privacyContactSlot.includes("info@"), false);
+    assert.match(locale.Legal.privacyContactSlot, /@gmail\.com/);
+    assert.match(locale.Legal.cleaningContractorSlot, /NIF \d{9}/);
+    assert.match(locale.Legal.massageHandymanContractorSlot, /NIF \d{9}/);
+    assert.match(locale.Legal.cleaningContractorSlot, /8000-378 Faro, Portugal/);
+    assert.match(locale.Legal.massageHandymanContractorSlot, /8000-378 Faro, Portugal/);
+  }
+  assert.match(en.Legal.privacyRetention, /Incomplete requests are kept for 90 days/i);
+  assert.match(en.Legal.privacyRetention, /Completed orders are kept for 12 months/i);
+  assert.match(en.Legal.privacyRetention, /30 days after the order is completed/i);
+  assert.match(en.Legal.retentionSlot, /applied manually/i);
+  assert.match(en.Legal.controllerSlot, /first received by the Massage and Home Repairs contractor/i);
+  assert.match(pt.Legal.privacyRetention, /90 dias/);
+  assert.match(pt.Legal.privacyRetention, /12 meses/);
+  assert.match(pt.Legal.privacyRetention, /30 dias após a conclusão/i);
+  assert.match(pt.Legal.retentionSlot, /aplicados manualmente/i);
+  assert.match(pt.Legal.controllerSlot, /recebidos primeiro pelo prestador de Massagem/i);
+  assert.equal(en.Legal.ownerDataNeeded.includes("retention"), false);
+  assert.equal(pt.Legal.ownerDataNeeded.includes("conservação"), false);
 });
 
 test("invalid stored consent payloads stay rejected by the parser", () => {

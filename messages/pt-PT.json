@@ -166,7 +166,7 @@
     "items": [
       {
         "question": "E se algo for danificado ou desaparecer?",
-        "answer": "Seleccionamos cuidadosamente os nossos especialistas locais e dispomos de cobertura de seguro abrangente."
+        "answer": "Contacte-nos o mais cedo possível, com a referência da reserva se a tiver, e uma descrição breve do ocorrido. Analisaremos o relato com o especialista que realizou a visita e indicaremos o passo seguinte."
       },
       {
         "question": "Preciso de fornecer produtos de limpeza?",
@@ -174,7 +174,7 @@
       },
       {
         "question": "Como pago o serviço?",
-        "answer": "Pague de forma segura após a conclusão e inspeção do serviço — em numerário, cartão ou Revolut."
+        "answer": "Pague directamente ao prestador que realizou o serviço, após a conclusão. O sítio não recebe pagamentos online."
       },
       {
         "question": "Posso reservar um plano recorrente?",
@@ -192,6 +192,7 @@
     "faq": "FAQ",
     "privacy": "Privacidade",
     "cookies": "Cookies",
+    "terms": "Condições",
     "cookieSettings": "Definições de cookies",
     "coverage": "Área de cobertura",
     "cities": "Faro, Loulé, Quarteira, Vilamoura, Almancil, Albufeira"
@@ -208,12 +209,34 @@
   "Legal": {
     "privacyTitle": "Privacidade",
     "cookiesTitle": "Cookies",
-    "incompleteNotice": "Esta página é um rascunho de trabalho. Não é um aviso legal completo enquanto o titular não fornecer os dados em falta da empresa.",
-    "privacyBody": "A HAVENLY trata os dados da reserva apenas para prestar o serviço. A medição publicitária, se for aceite, usa o acompanhamento de conversões do Google Ads sem enviar o nome, telefone, morada ou conteúdo da mensagem nos eventos do Google Ads.",
-    "cookiesBody": "Os cookies necessários memorizam o idioma e a segurança da reserva. Os cookies de publicidade opcionais só são carregados depois de aceitar. Pode alterar ou retirar o consentimento em qualquer altura em Definições de cookies.",
-    "cookiesRetention": "O consentimento publicitário vale apenas para a página atual. Recarregar a página ou abrir um novo separador volta a pedir a escolha. A publicidade permanece desativada até aceitar.",
-    "ownerDataNeeded": "O titular do sítio deve fornecer: denominação legal, identificadores fiscais, morada registada, email de contacto, lista de alojamento e subcontratantes, prazos de conservação e contactos para reclamações.",
-    "contactPlaceholder": "Até esses dados serem publicados, utilize o canal de contacto indicado na página inicial da HAVENLY."
+    "termsTitle": "Condições de serviço",
+    "incompleteNotice": "A identificação dos prestadores, a morada e o contacto actual da HAVENLY estão publicados nesta página.",
+    "brandModel": "A HAVENLY é uma marca comum de dois prestadores independentes. A limpeza é prestada por um prestador. A massagem e as reparações em casa são prestadas pelo outro. Os pedidos do sítio são recebidos primeiro pelo prestador de Massagem e Reparações em casa através do Telegram. A reserva só fica confirmada depois de confirmação manual. Cada prestador permanece responsável pela sua própria identificação legal.",
+    "cleaningContractorSlot": "Prestador de Limpeza: Minaeva Neliy, NIF 309878063, Rua José Estêvão, 22, 8000-378 Faro, Portugal.",
+    "massageHandymanContractorSlot": "Prestador de Massagem e Reparações em casa: Minaiev Viacheslav, NIF 309463335, Rua José Estêvão, 22, 8000-378 Faro, Portugal.",
+    "controllerSlot": "O tratamento de dados pessoais segue a divisão dos serviços. Os pedidos do sítio de Limpeza, Massagem e Reparações em casa são recebidos primeiro pelo prestador de Massagem e Reparações em casa através do Telegram. O prestador de Limpeza usa depois os dados da reserva necessários para realizar a visita de limpeza. O prestador de Massagem e Reparações em casa usa os dados necessários para a massagem e as reparações. Cada prestador é responsável pelos dados pessoais do serviço que presta, incluindo facturas e reclamações desse serviço.",
+    "privacyContactSlot": "Para questões de clientes, pedidos de privacidade e reclamações, contacte a HAVENLY através de minaevslava111@gmail.com.",
+    "retentionSlot": "Na V1-Lite, estes prazos de conservação são aplicados manualmente.",
+    "privacyBody": "Os dados da reserva são usados para receber, confirmar e prestar o serviço pedido. Os mesmos dados ficam guardados com a reserva e são enviados aos operadores que tratam as notificações de execução.",
+    "privacyData": "A reserva recolhe o nome, o telefone, a morada, a cidade, a data e a hora preferidas, e notas opcionais de andar ou acesso. A limpeza e a massagem recolhem também os detalhes do serviço escolhido. As reparações em casa recolhem ainda a descrição do problema e fotografias opcionais. O servidor pode tratar dados técnicos do pedido, como o endereço IP, para limitar pedidos e verificações de segurança.",
+    "privacyProcessors": "As reservas ficam guardadas na base de dados do sítio e no armazenamento de fotografias. As fotografias de reparação ficam guardadas de forma privada com a reserva. Rascunhos, protecção contra duplicados e limites de pedidos usam um armazenamento de curta duração. Depois de a reserva ser guardada, é enviada ao administrador uma notificação com os dados da reserva através do Telegram. A Cloudflare Turnstile é usada na verificação de segurança da reserva. Se usar o chat do sítio, as mensagens que enviar são tratadas para gerar uma resposta. A página inicial também disponibiliza o WhatsApp; as mensagens que enviar aí são tratadas pelo WhatsApp.",
+    "privacyAds": "Se aceitar a medição publicitária, o Google Ads pode ser carregado depois das verificações exigidas no sítio. Uma reserva confirmada pode então enviar um evento de conversão com a referência da reserva, um valor fixo e a moeda. O formulário de reserva não coloca o nome, o telefone, a morada ou o texto da mensagem nesse evento de conversão. A analítica e a personalização de anúncios permanecem desativadas.",
+    "privacyRetention": "Os pedidos por concluir são conservados durante 90 dias. As reservas concluídas são conservadas durante 12 meses. As fotografias de Handyman são conservadas durante 30 dias após a conclusão da reserva. O histórico do chat de IA é conservado durante 30 dias. Os documentos contabilísticos e os materiais de reclamações por resolver são conservados de acordo com os requisitos aplicáveis e a necessidade.",
+    "privacyRights": "Para questões sobre uma reserva, uma reclamação ou dados pessoais, contacte a HAVENLY através de minaevslava111@gmail.com.",
+    "cookiesBody": "O cookie de idioma memoriza o inglês ou o português. A segurança da reserva não depende de um cookie do cliente: o formulário usa uma verificação de segurança, protecção de rascunho no servidor e um registo de sessão do browser que impede o reenvio duplicado de um pedido por concluir.",
+    "cookiesNecessary": "Os elementos necessários incluem o cookie de idioma e o armazenamento técnico usado para manter consistente uma tentativa de reserva. O próprio banner de cookies não carrega etiquetas de publicidade.",
+    "cookiesAds": "Os cookies de publicidade opcionais só são carregados depois de aceitar. Pode alterar ou retirar o consentimento em qualquer altura em Definições de cookies. A reserva funciona se recusar.",
+    "cookiesRetention": "O consentimento publicitário vale apenas para a página atual. Recarregar a página ou abrir um novo separador volta a pedir a escolha. A publicidade permanece desativada até aceitar. O cookie de idioma dura até um ano.",
+    "termsIntro": "Estas condições descrevem o funcionamento das reservas HAVENLY. A identificação legal dos prestadores está publicada abaixo. A privacidade, incluindo a conservação, está descrita na página de Privacidade.",
+    "termsBooking": "Um pedido enviado pelo sítio não é uma reserva confirmada. A confirmação só é dada depois de revisão manual. A data e a hora preferidas são um pedido até essa confirmação.",
+    "termsCancel": "O cancelamento é gratuito. O reagendamento é combinado por acordo.",
+    "termsPricing": "A limpeza é cobrada a 20 € por hora por especialista, com base numa estimativa prévia. A massagem usa as tarifas publicadas. As reparações em casa são orçamentadas por avaliação individual depois de o pedido ser analisado.",
+    "termsExtras": "Trabalhos pagos adicionais só são realizados com o consentimento do cliente.",
+    "termsPayment": "O pagamento é feito directamente ao prestador que realizou o serviço. O sítio não processa pagamentos online.",
+    "termsInvoices": "Cada prestador emite as suas próprias facturas em separado.",
+    "termsComplaints": "As reclamações, incluindo relatos de danos ou objectos em falta, são analisadas individualmente com o prestador que realizou a visita.",
+    "ownerDataNeeded": "Contacto actual da HAVENLY para clientes, questões de privacidade e reclamações: minaevslava111@gmail.com.",
+    "contactPlaceholder": "Utilize este contacto para questões de clientes, pedidos de privacidade e reclamações."
   },
   "Demo": {
     "banner": "Modo de demonstração — explore serviços e estimativas. Não são processadas reservas reais, pagamentos nem dados pessoais.",

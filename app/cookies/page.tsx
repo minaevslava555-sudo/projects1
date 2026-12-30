@@ -6,7 +6,12 @@ export default async function CookiesPage() {
   return (
     <LegalPage title={t("cookiesTitle")}>
       <p>{t("incompleteNotice")}</p>
+      <p>{t("brandModel")}</p>
+      <p>{t("cleaningContractorSlot")}</p>
+      <p>{t("massageHandymanContractorSlot")}</p>
       <p>{t("cookiesBody")}</p>
+      <p>{t("cookiesNecessary")}</p>
+      <p>{t("cookiesAds")}</p>
       <p>{t("cookiesRetention")}</p>
       <p>{t("ownerDataNeeded")}</p>
       <p>{t("contactPlaceholder")}</p>

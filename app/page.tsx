@@ -1018,6 +1018,11 @@ export default function Home() {
                 </a>
               </li>
               <li>
+                <a href="/terms" className="transition hover:text-white">
+                  {t("Footer.terms")}
+                </a>
+              </li>
+              <li>
                 <button
                   type="button"
                   className="transition hover:text-white"
